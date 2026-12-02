@@ -342,12 +342,17 @@ export function getSportsEventsConfigStatus(): ProductConfigStatus {
     }),
     item({
       id: 'se-meta-ai',
-      label: 'Meta / AI (site SE)',
-      connected: false,
+      label: 'Meta Social (hub admin)',
+      connected:
+        present(process.env['META_PAGE_ACCESS_TOKEN']) &&
+        present(process.env['META_PAGE_ID']) &&
+        present(process.env['INSTAGRAM_BUSINESS_ACCOUNT_ID']),
       detail:
-        'META_* / OpenAI / AI Gateway no Netlify sportsevents.app até Fase 4',
-      publicUrl: 'https://app.netlify.com',
-      fixHint: 'Netlify sportsevents.app → env do site público',
+        'META_PAGE_ACCESS_TOKEN + META_PAGE_ID + INSTAGRAM_BUSINESS_ACCOUNT_ID no Netlify admin-padel (admin.sportsevents.app) — não no site sportsevents',
+      publicUrl:
+        'https://app.netlify.com/projects/admin-padel/configuration/env',
+      fixHint:
+        'Netlify admin-padel → Production + All/Runtime → Clear cache and deploy · GET /api/se/content/meta-status',
     }),
   ]
 

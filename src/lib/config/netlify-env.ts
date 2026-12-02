@@ -191,6 +191,24 @@ export const ADMIN_NETLIFY_ENV_CATALOG: Omit<
     product: 'hub',
     secret: false,
   },
+  {
+    key: 'META_PAGE_ACCESS_TOKEN',
+    label: 'Meta Page token (Social)',
+    product: 'sportsevents',
+    secret: true,
+  },
+  {
+    key: 'META_PAGE_ID',
+    label: 'Meta Page ID (Social)',
+    product: 'sportsevents',
+    secret: false,
+  },
+  {
+    key: 'INSTAGRAM_BUSINESS_ACCOUNT_ID',
+    label: 'Instagram Business Account ID',
+    product: 'sportsevents',
+    secret: false,
+  },
 ]
 
 export function getNetlifyAuthToken(): string | null {

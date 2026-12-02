@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server'
 import { requireSeStaff } from '@/lib/sportsevents/auth'
+import {
+  getMetaEnv,
+  metaEnvStatusPayload,
+  readServerEnv,
+} from '@/lib/sportsevents/content-automation/meta-env'
 
 export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 const GRAPH = 'https://graph.facebook.com/v19.0'
 
@@ -15,8 +21,10 @@ export async function GET() {
     )
   }
 
-  const present = (key: string) => Boolean(process.env[key]?.trim())
-  const token = process.env.META_PAGE_ACCESS_TOKEN?.trim() || ''
+  const envStatus = metaEnvStatusPayload()
+  const env = getMetaEnv()
+  const token = env.META_PAGE_ACCESS_TOKEN
+  const configuredPageId = env.META_PAGE_ID
 
   let token_valid: boolean | null = null
   let token_type: string | null = null
@@ -27,8 +35,6 @@ export async function GET() {
   let has_pages_read_engagement = false
   let token_debug_error: string | null = null
   let page_id_matches_token = false
-
-  const configuredPageId = process.env.META_PAGE_ID?.trim() || ''
 
   if (token) {
     try {
@@ -78,15 +84,29 @@ export async function GET() {
   }
 
   const env_ok =
-    present('META_PAGE_ACCESS_TOKEN') && present('META_PAGE_ID')
+    envStatus.present.META_PAGE_ACCESS_TOKEN &&
+    envStatus.present.META_PAGE_ID
 
   return NextResponse.json({
-    openai: present('OPENAI_API_KEY') || present('OPENAI_BASE_URL'),
-    meta_page_token: present('META_PAGE_ACCESS_TOKEN'),
-    meta_page_id: present('META_PAGE_ID'),
+    openai: Boolean(
+      readServerEnv('OPENAI_API_KEY') || readServerEnv('OPENAI_BASE_URL')
+    ),
+    /** booleans por nome exacto — nunca valores */
+    meta_page_token: envStatus.present.META_PAGE_ACCESS_TOKEN,
+    meta_page_id: envStatus.present.META_PAGE_ID,
     configured_page_id: configuredPageId || null,
-    instagram_business_id: present('INSTAGRAM_BUSINESS_ACCOUNT_ID'),
-    site_url: process.env.NEXT_PUBLIC_SITE_URL || process.env.URL || null,
+    instagram_business_id: envStatus.present.INSTAGRAM_BUSINESS_ACCOUNT_ID,
+    /** Quais das 3 faltam (só nomes) */
+    missing: envStatus.missing,
+    present: envStatus.present,
+    aliases_misnamed: envStatus.aliases_misnamed,
+    all_present: envStatus.all_present,
+    netlify_site_hint: envStatus.netlify_site_hint,
+    domain_hint: envStatus.domain_hint,
+    netlify_app_url: envStatus.netlify_app_url,
+    env_ui_url: envStatus.env_ui_url,
+    site_url: readServerEnv('NEXT_PUBLIC_SITE_URL') || readServerEnv('URL') || null,
+    context: process.env.CONTEXT || process.env.NODE_ENV || null,
     token_valid,
     token_type,
     token_page_id,
@@ -99,7 +119,7 @@ export async function GET() {
     ready_for_facebook:
       env_ok && has_pages_manage_posts && page_id_matches_token,
     ready_for_instagram:
-      present('META_PAGE_ACCESS_TOKEN') &&
-      present('INSTAGRAM_BUSINESS_ACCOUNT_ID'),
+      envStatus.present.META_PAGE_ACCESS_TOKEN &&
+      envStatus.present.INSTAGRAM_BUSINESS_ACCOUNT_ID,
   })
 }

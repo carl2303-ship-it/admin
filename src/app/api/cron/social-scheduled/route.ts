@@ -7,6 +7,10 @@ import {
   publicShareUrl,
 } from '@/lib/sportsevents/content-automation/meta-publish'
 import {
+  getMetaEnv,
+  metaEnvMissingError,
+} from '@/lib/sportsevents/content-automation/meta-env'
+import {
   brandPublicLink,
   type SocialBrand,
 } from '@/lib/sportsevents/content-automation/social-brands'
@@ -69,9 +73,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, published: 0, skipped: 0 })
   }
 
-  if (!process.env.META_PAGE_ACCESS_TOKEN?.trim()) {
+  const meta = getMetaEnv()
+  if (!meta.META_PAGE_ACCESS_TOKEN) {
     return NextResponse.json(
-      { ok: false, error: 'META_PAGE_ACCESS_TOKEN em falta', due: posts.length },
+      {
+        ok: false,
+        error: metaEnvMissingError(['META_PAGE_ACCESS_TOKEN']),
+        missing: ['META_PAGE_ACCESS_TOKEN'],
+        due: posts.length,
+      },
       { status: 503 }
     )
   }
@@ -90,7 +100,7 @@ export async function POST(req: Request) {
     let instagram_media_id: string | null = null
     let facebook_post_id: string | null = null
 
-    if (process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim()) {
+    if (meta.INSTAGRAM_BUSINESS_ACCOUNT_ID) {
       try {
         const ig = await publishToInstagram({ imageUrl, caption })
         instagram_published = true
@@ -101,7 +111,7 @@ export async function POST(req: Request) {
       }
     }
 
-    if (process.env.META_PAGE_ID?.trim()) {
+    if (meta.META_PAGE_ID) {
       try {
         const fb = await publishToFacebook({
           message: caption,

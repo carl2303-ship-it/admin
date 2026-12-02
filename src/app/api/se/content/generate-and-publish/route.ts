@@ -4,6 +4,11 @@ import { generateArticleContent } from '@/lib/sportsevents/content-automation/ge
 import { saveGeneratedPost } from '@/lib/sportsevents/content-automation/save-post'
 import { publishSocialBundle } from '@/lib/sportsevents/content-automation/meta-publish'
 import {
+  detectMetaEnvAliases,
+  metaEnvMissingError,
+  missingMetaEnvKeys,
+} from '@/lib/sportsevents/content-automation/meta-env'
+import {
   FACEBOOK_CAPTION_MAX,
   INSTAGRAM_CAPTION_MAX,
   buildSocialCaption,
@@ -133,23 +138,18 @@ export async function POST(request: Request) {
   result.slug = saved.slug
 
   if (autoPublish) {
-    const missing: string[] = []
-    if (!process.env.META_PAGE_ACCESS_TOKEN?.trim()) {
-      missing.push('META_PAGE_ACCESS_TOKEN')
-    }
-    if (!process.env.META_PAGE_ID?.trim()) missing.push('META_PAGE_ID')
-    if (!process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim()) {
-      missing.push('INSTAGRAM_BUSINESS_ACCOUNT_ID')
-    }
+    const missing = missingMetaEnvKeys()
     if (missing.length) {
-      const where =
-        process.env.NODE_ENV === 'development'
-          ? 'no .env.local (reinicia o next dev)'
-          : 'no Netlify Environment variables'
-      result.errors!.instagram = `Env em falta ${where}: ${missing.join(', ')}`
-      result.errors!.facebook = `Env em falta ${where}: ${missing.join(', ')}`
+      const msg = metaEnvMissingError(missing, {
+        aliases: detectMetaEnvAliases(),
+      })
+      result.errors!.instagram = msg
+      result.errors!.facebook = msg
       result.success = true
-      return NextResponse.json(result, { status: 207 })
+      return NextResponse.json(
+        { ...result, missing, aliases_misnamed: detectMetaEnvAliases() },
+        { status: 207 }
+      )
     }
 
     const cover = await resolveCoverForSocial({

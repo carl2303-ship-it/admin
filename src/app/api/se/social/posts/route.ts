@@ -8,6 +8,11 @@ import {
   publicShareUrl,
 } from '@/lib/sportsevents/content-automation/meta-publish'
 import {
+  detectMetaEnvAliases,
+  metaEnvMissingError,
+  missingMetaEnvKeys,
+} from '@/lib/sportsevents/content-automation/meta-env'
+import {
   buildSloganCaption,
 } from '@/lib/sportsevents/content-automation/social-hubs'
 import { INSTAGRAM_CAPTION_MAX } from '@/lib/sportsevents/content-automation/social-caption'
@@ -222,19 +227,19 @@ export async function POST(request: Request) {
   }
 
   // mode === publish
-  const missing: string[] = []
-  if (!process.env.META_PAGE_ACCESS_TOKEN?.trim()) {
-    missing.push('META_PAGE_ACCESS_TOKEN')
-  }
-  if (wantFb && !process.env.META_PAGE_ID?.trim()) missing.push('META_PAGE_ID')
-  if (wantIg && !process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim()) {
-    missing.push('INSTAGRAM_BUSINESS_ACCOUNT_ID')
-  }
+  const missing = missingMetaEnvKeys({
+    facebook: wantFb,
+    instagram: wantIg,
+  })
   if (missing.length) {
+    const aliases = detectMetaEnvAliases()
     return NextResponse.json(
       {
-        error: `Faltam env Meta: ${missing.join(', ')}`,
+        error: metaEnvMissingError(missing, { aliases }),
         missing,
+        aliases_misnamed: aliases,
+        fix:
+          'Netlify → admin-padel → Environment variables (Production + All/Runtime) → Clear cache and deploy. Confirma em GET /api/se/content/meta-status.',
       },
       { status: 503 }
     )

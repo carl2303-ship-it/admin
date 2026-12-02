@@ -48,7 +48,6 @@ const OPTIONS: Record<
       label: 'SE_STRIPE_SECRET_KEY (site / Connect)',
     },
     { value: 'SE_STRIPE_WEBHOOK_SECRET', label: 'SE_STRIPE_WEBHOOK_SECRET' },
-    { value: 'META_ACCESS_TOKEN', label: 'META_ACCESS_TOKEN' },
     { value: 'OPENAI_API_KEY', label: 'OPENAI_API_KEY / AI gateway' },
   ],
   hub: [
@@ -58,6 +57,15 @@ const OPTIONS: Record<
     { value: 'NETLIFY_ACCOUNT_ID', label: 'NETLIFY_ACCOUNT_ID' },
     { value: 'NETLIFY_SITE_ID', label: 'NETLIFY_SITE_ID' },
     { value: 'BRIDGE_LINK_TTL_SECONDS', label: 'BRIDGE_LINK_TTL_SECONDS' },
+    {
+      value: 'META_PAGE_ACCESS_TOKEN',
+      label: 'META_PAGE_ACCESS_TOKEN (Social)',
+    },
+    { value: 'META_PAGE_ID', label: 'META_PAGE_ID (Social)' },
+    {
+      value: 'INSTAGRAM_BUSINESS_ACCOUNT_ID',
+      label: 'INSTAGRAM_BUSINESS_ACCOUNT_ID (Social)',
+    },
   ],
 }
 

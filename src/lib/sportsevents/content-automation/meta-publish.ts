@@ -1,4 +1,5 @@
 import type { MetaPublishResult } from '@/lib/sportsevents/content-automation/types'
+import { getMetaEnv } from '@/lib/sportsevents/content-automation/meta-env'
 
 const GRAPH = 'https://graph.facebook.com/v19.0'
 const PUBLIC_ORIGIN = 'https://sportsevents.app'
@@ -8,9 +9,10 @@ function sleep(ms: number) {
 }
 
 function metaConfig() {
-  const pageToken = process.env.META_PAGE_ACCESS_TOKEN?.trim()
-  const pageId = process.env.META_PAGE_ID?.trim()
-  const igUserId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim()
+  const env = getMetaEnv()
+  const pageToken = env.META_PAGE_ACCESS_TOKEN || undefined
+  const pageId = env.META_PAGE_ID || undefined
+  const igUserId = env.INSTAGRAM_BUSINESS_ACCOUNT_ID || undefined
 
   return {
     pageToken,

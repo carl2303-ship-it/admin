@@ -7,6 +7,11 @@ import {
   publishToInstagram,
   publicShareUrl,
 } from '@/lib/sportsevents/content-automation/meta-publish'
+import {
+  detectMetaEnvAliases,
+  metaEnvMissingError,
+  missingMetaEnvKeys,
+} from '@/lib/sportsevents/content-automation/meta-env'
 import { siteOrigin } from '@/lib/sportsevents/content-automation/covers'
 import { resolveCoverForSocial } from '@/lib/sportsevents/content-automation/generate-cover'
 import {
@@ -156,20 +161,13 @@ export async function POST(request: Request) {
     maxLength: FACEBOOK_CAPTION_MAX,
   })
 
-  const missing: string[] = []
-  if (!process.env.META_PAGE_ACCESS_TOKEN?.trim()) {
-    missing.push('META_PAGE_ACCESS_TOKEN')
-  }
-  if (wantFb && !process.env.META_PAGE_ID?.trim()) missing.push('META_PAGE_ID')
-  if (wantIg && !process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim()) {
-    missing.push('INSTAGRAM_BUSINESS_ACCOUNT_ID')
-  }
+  const missing = missingMetaEnvKeys({
+    facebook: wantFb,
+    instagram: wantIg,
+  })
 
   if (missing.length) {
-    const where =
-      process.env.NODE_ENV === 'development'
-        ? 'no ficheiro .env.local (reinicia o next dev depois)'
-        : 'no Netlify → Environment variables (depois redeploy)'
+    const aliases = detectMetaEnvAliases()
     return NextResponse.json(
       {
         success: false,
@@ -178,8 +176,10 @@ export async function POST(request: Request) {
         facebook_published: false,
         cover_source: cover.source,
         image_url: imageUrl,
+        missing,
+        aliases_misnamed: aliases,
         errors: {
-          config: `Faltam variáveis Meta ${where}: ${missing.join(', ')}`,
+          config: metaEnvMissingError(missing, { aliases }),
         },
       },
       { status: 503 }

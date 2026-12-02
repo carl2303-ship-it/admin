@@ -89,6 +89,17 @@ export function SocialAdminPanel() {
   const [pubFb, setPubFb] = useState(true)
   const [scheduledAt, setScheduledAt] = useState('')
   const [pubBusy, setPubBusy] = useState(false)
+  const [metaStatus, setMetaStatus] = useState<{
+    missing?: string[]
+    all_present?: boolean
+    meta_page_token?: boolean
+    meta_page_id?: boolean
+    instagram_business_id?: boolean
+    aliases_misnamed?: Array<{ found: string; useInstead: string }>
+    env_ui_url?: string
+    ready_for_facebook?: boolean
+    ready_for_instagram?: boolean
+  } | null>(null)
 
   const showDestination = brand === 'SportsEvents'
 
@@ -119,6 +130,18 @@ export function SocialAdminPanel() {
     }
     setLoading(false)
   }, [loadAssets, loadPosts])
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch('/api/se/content/meta-status')
+        if (!res.ok) return
+        setMetaStatus(await res.json())
+      } catch {
+        // ignore
+      }
+    })()
+  }, [])
 
   useEffect(() => {
     void load()
@@ -405,6 +428,53 @@ export function SocialAdminPanel() {
           Slogans e fotos para Instagram + Facebook. Escolhe a marca, gera copy
           com IA, publica já ou agenda. Não cria artigo no blog.
         </p>
+        {metaStatus && !metaStatus.all_present && (
+          <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100 space-y-1">
+            <p className="font-bold text-amber-200">
+              Meta incompleto no runtime deste site
+            </p>
+            <p>
+              Em falta:{' '}
+              <code className="text-amber-50">
+                {(metaStatus.missing || []).join(', ') || '—'}
+              </code>
+              . Tem de estar no Netlify{' '}
+              <strong>admin-padel</strong> (não sportsevents), scope{' '}
+              <strong>Production</strong> + All/Runtime, depois Clear cache and
+              deploy.
+            </p>
+            {metaStatus.aliases_misnamed &&
+              metaStatus.aliases_misnamed.length > 0 && (
+                <p>
+                  Nomes errados detectados:{' '}
+                  {metaStatus.aliases_misnamed
+                    .map((a) => `${a.found} → ${a.useInstead}`)
+                    .join('; ')}
+                </p>
+              )}
+            {metaStatus.env_ui_url && (
+              <a
+                href={metaStatus.env_ui_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block text-cyan-300 underline"
+              >
+                Abrir env do admin-padel
+              </a>
+            )}
+          </div>
+        )}
+        {metaStatus?.all_present && (
+          <p className="mt-2 text-[10px] text-emerald-400/90">
+            Meta env OK
+            {metaStatus.ready_for_facebook === false
+              ? ' · Facebook: verifica scopes/page id em /api/se/content/meta-status'
+              : ''}
+            {metaStatus.ready_for_instagram === false
+              ? ' · Instagram: confirma INSTAGRAM_BUSINESS_ACCOUNT_ID'
+              : ''}
+          </p>
+        )}
       </div>
 
       {/* Marca + destino */}
