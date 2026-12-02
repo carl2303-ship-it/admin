@@ -6,7 +6,10 @@ import {
   publishToInstagram,
   publicShareUrl,
 } from '@/lib/sportsevents/content-automation/meta-publish'
-import type { SocialBrand } from '@/lib/sportsevents/content-automation/social-brands'
+import {
+  brandPublicLink,
+  type SocialBrand,
+} from '@/lib/sportsevents/content-automation/social-brands'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -102,12 +105,7 @@ export async function POST(req: Request) {
       try {
         const fb = await publishToFacebook({
           message: caption,
-          link:
-            brand === 'BoostPadel'
-              ? 'https://store.padel1.app'
-              : brand === 'Padel One'
-                ? 'https://padel1.app'
-                : 'https://sportsevents.app',
+          link: brandPublicLink(brand),
           imageUrl,
         })
         facebook_published = true

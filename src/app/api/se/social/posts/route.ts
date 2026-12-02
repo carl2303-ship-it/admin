@@ -12,6 +12,7 @@ import {
 } from '@/lib/sportsevents/content-automation/social-hubs'
 import { INSTAGRAM_CAPTION_MAX } from '@/lib/sportsevents/content-automation/social-caption'
 import {
+  brandPublicLink,
   hubForBrand,
   isSocialBrand,
   type SocialBrand,
@@ -260,12 +261,7 @@ export async function POST(request: Request) {
     try {
       const fb = await publishToFacebook({
         message: caption,
-        link:
-          brand === 'BoostPadel'
-            ? 'https://store.padel1.app'
-            : brand === 'Padel One'
-              ? 'https://padel1.app'
-              : 'https://sportsevents.app',
+        link: brandPublicLink(brand),
         imageUrl,
       })
       facebook_published = true

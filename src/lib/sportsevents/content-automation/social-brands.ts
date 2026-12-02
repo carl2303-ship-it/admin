@@ -2,22 +2,22 @@ import {
   SOCIAL_HUBS,
   type SocialHub,
 } from '@/lib/sportsevents/content-automation/social-hubs'
+import type { HubBrand } from '@/lib/sportsevents/hub-brands'
 
-export const SOCIAL_BRANDS = [
-  'BoostPadel',
-  'Padel One',
-  'SportsEvents',
-] as const
-
-export type SocialBrand = (typeof SOCIAL_BRANDS)[number]
-
-export function isSocialBrand(v: string): v is SocialBrand {
-  return (SOCIAL_BRANDS as readonly string[]).includes(v)
-}
+// Re-export canónico partilhado (Blog SE / outros módulos: @/lib/sportsevents/hub-brands)
+export {
+  HUB_BRANDS,
+  SOCIAL_BRANDS,
+  isHubBrand,
+  isSocialBrand,
+  brandPublicLink,
+  type HubBrand,
+  type SocialBrand,
+} from '@/lib/sportsevents/hub-brands'
 
 /** Destinos só aplicam a SportsEvents. */
 export function hubForBrand(
-  brand: SocialBrand,
+  brand: HubBrand,
   hub?: string | null
 ): SocialHub {
   if (brand !== 'SportsEvents') return 'General'
@@ -39,7 +39,7 @@ export function isSocialPostStatus(v: string): v is SocialPostStatus {
   return (SOCIAL_POST_STATUSES as readonly string[]).includes(v)
 }
 
-const BRAND_HASHTAGS: Record<SocialBrand, Record<SocialHub | 'default', string>> =
+const BRAND_HASHTAGS: Record<HubBrand, Record<SocialHub | 'default', string>> =
   {
     BoostPadel: {
       default:
@@ -79,7 +79,7 @@ const BRAND_HASHTAGS: Record<SocialBrand, Record<SocialHub | 'default', string>>
     },
   }
 
-export function brandHashtags(brand: SocialBrand, hub: SocialHub): string {
+export function brandHashtags(brand: HubBrand, hub: SocialHub): string {
   const map = BRAND_HASHTAGS[brand]
   return map[hub] || map.default
 }
@@ -91,7 +91,7 @@ export type BrandPromptProfile = {
   ctaHint: string
 }
 
-export function brandPromptProfile(brand: SocialBrand): BrandPromptProfile {
+export function brandPromptProfile(brand: HubBrand): BrandPromptProfile {
   switch (brand) {
     case 'BoostPadel':
       return {
