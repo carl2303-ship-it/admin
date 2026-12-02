@@ -28,6 +28,8 @@ export function buildSloganCaption(opts: {
   hub: SocialHub
   extra?: string
   maxLength?: number
+  /** Se o extra já inclui hashtags (#…), não acrescenta tags do hub. */
+  skipDefaultHashtags?: boolean
 }): string {
   const max = opts.maxLength ?? 2200
   const slogan = opts.slogan.trim()
@@ -35,7 +37,10 @@ export function buildSloganCaption(opts: {
   const tags = HUB_HASHTAGS[opts.hub]
   const parts = [slogan]
   if (extra) parts.push(extra)
-  parts.push(tags)
+  const extraHasTags = /#\w/.test(extra)
+  if (!opts.skipDefaultHashtags && !extraHasTags) {
+    parts.push(tags)
+  }
   const full = parts.join('\n\n')
   return full.length <= max ? full : full.slice(0, max - 1) + '…'
 }

@@ -11,6 +11,7 @@ import {
   ImagePlus,
   Loader2,
   Megaphone,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -19,6 +20,11 @@ import {
   SOCIAL_HUBS,
   type SocialHub,
 } from '@/lib/sportsevents/content-automation/social-hubs'
+import {
+  SOCIAL_BRANDS,
+  type SocialBrand,
+  type SocialPostStatus,
+} from '@/lib/sportsevents/content-automation/social-brands'
 
 type SocialAsset = {
   id: string
@@ -33,6 +39,9 @@ type SocialPost = {
   slogan: string
   caption: string
   hub: SocialHub
+  brand?: SocialBrand | string | null
+  status?: SocialPostStatus | string | null
+  scheduled_at?: string | null
   image_url: string
   instagram_published: boolean
   facebook_published: boolean
@@ -43,13 +52,25 @@ type SocialPost = {
 const inputCls =
   'w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500/50'
 
+function statusLabel(p: SocialPost): string {
+  const s = p.status || (p.instagram_published || p.facebook_published ? 'published' : 'draft')
+  if (s === 'scheduled' && p.scheduled_at) {
+    return `Agendado · ${new Date(p.scheduled_at).toLocaleString('pt-PT')}`
+  }
+  if (s === 'draft') return 'Rascunho'
+  if (s === 'published') return 'Publicado'
+  return String(s)
+}
+
 export function SocialAdminPanel() {
+  const [brand, setBrand] = useState<SocialBrand>('SportsEvents')
   const [hubFilter, setHubFilter] = useState<SocialHub | 'all'>('all')
   const [assets, setAssets] = useState<SocialAsset[]>([])
   const [posts, setPosts] = useState<SocialPost[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [okMsg, setOkMsg] = useState<string | null>(null)
+  const [migrationNeeded, setMigrationNeeded] = useState(false)
 
   const [libHub, setLibHub] = useState<SocialHub>('Algarve')
   const [libTitlePrefix, setLibTitlePrefix] = useState('')
@@ -57,6 +78,8 @@ export function SocialAdminPanel() {
   const [libProgress, setLibProgress] = useState<string | null>(null)
   const multiInputRef = useRef<HTMLInputElement>(null)
 
+  const [topic, setTopic] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
   const [slogan, setSlogan] = useState('')
   const [extra, setExtra] = useState('')
   const [postHub, setPostHub] = useState<SocialHub>('Algarve')
@@ -64,7 +87,10 @@ export function SocialAdminPanel() {
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null)
   const [pubIg, setPubIg] = useState(true)
   const [pubFb, setPubFb] = useState(true)
+  const [scheduledAt, setScheduledAt] = useState('')
   const [pubBusy, setPubBusy] = useState(false)
+
+  const showDestination = brand === 'SportsEvents'
 
   const loadAssets = useCallback(async () => {
     const q =
@@ -80,6 +106,7 @@ export function SocialAdminPanel() {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || 'Erro ao carregar histórico')
     setPosts(data.posts || [])
+    if (data.migration_needed) setMigrationNeeded(true)
   }, [])
 
   const load = useCallback(async () => {
@@ -97,6 +124,13 @@ export function SocialAdminPanel() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    if (brand !== 'SportsEvents') {
+      setPostHub('General')
+      setLibHub('General')
+    }
+  }, [brand])
+
   async function uploadFilesToLibrary(files: FileList | File[]) {
     const list = Array.from(files).filter((f) => f.type.startsWith('image/'))
     if (!list.length) {
@@ -110,6 +144,7 @@ export function SocialAdminPanel() {
     let ok = 0
     const failures: string[] = []
     const prefix = libTitlePrefix.trim()
+    const hub = showDestination ? libHub : 'General'
 
     for (let i = 0; i < list.length; i++) {
       const file = list[i]
@@ -118,7 +153,7 @@ export function SocialAdminPanel() {
         const body = new FormData()
         body.append('file', file)
         body.append('kind', 'social')
-        body.append('slug', libHub.toLowerCase())
+        body.append('slug', hub.toLowerCase())
         const upRes = await fetch('/api/se/media/upload', {
           method: 'POST',
           body,
@@ -137,7 +172,7 @@ export function SocialAdminPanel() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            hub: libHub,
+            hub,
             title,
             image_url: upData.url,
             storage_path: upData.path || undefined,
@@ -160,7 +195,9 @@ export function SocialAdminPanel() {
 
     if (ok > 0) {
       setOkMsg(
-        `${ok} foto${ok === 1 ? '' : 's'} adicionada${ok === 1 ? '' : 's'} a ${libHub}.`
+        `${ok} foto${ok === 1 ? '' : 's'} adicionada${ok === 1 ? '' : 's'}${
+          showDestination ? ` a ${hub}` : ''
+        }.`
       )
       await loadAssets()
     }
@@ -190,11 +227,46 @@ export function SocialAdminPanel() {
   function pickAsset(a: SocialAsset) {
     setSelectedAssetId(a.id)
     setPostImage(a.image_url)
-    setPostHub(a.hub)
+    if (showDestination) setPostHub(a.hub)
   }
 
-  async function publishSocial(e: FormEvent) {
-    e.preventDefault()
+  async function generateAiCopy() {
+    if (!topic.trim()) {
+      setError('Escreve um tópico / briefing para a IA.')
+      return
+    }
+    setAiBusy(true)
+    setError(null)
+    setOkMsg(null)
+    try {
+      const res = await fetch('/api/ai/generate-social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: topic.trim(),
+          brand,
+          hub: showDestination ? postHub : 'General',
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error || 'Erro ao gerar texto')
+        return
+      }
+      setSlogan(String(data.slogan || ''))
+      setExtra(String(data.extra || ''))
+      setOkMsg('Texto gerado com IA — revê antes de publicar.')
+    } catch {
+      setError('Erro de rede ao gerar texto.')
+    }
+    setAiBusy(false)
+  }
+
+  async function submitPost(
+    e: FormEvent | null,
+    mode: 'publish' | 'schedule' | 'draft'
+  ) {
+    e?.preventDefault()
     if (!slogan.trim()) {
       setError('Escreve um slogan / texto curto.')
       return
@@ -203,16 +275,25 @@ export function SocialAdminPanel() {
       setError('Escolhe uma imagem da biblioteca ou faz upload.')
       return
     }
-    if (!pubIg && !pubFb) {
+    if (mode !== 'draft' && !pubIg && !pubFb) {
       setError('Selecciona Instagram e/ou Facebook.')
       return
     }
+    if (mode === 'schedule' && !scheduledAt) {
+      setError('Indica data/hora para agendar.')
+      return
+    }
+
     setPubBusy(true)
     setError(null)
     setOkMsg(null)
     const platforms: Array<'instagram' | 'facebook'> = []
     if (pubIg) platforms.push('instagram')
     if (pubFb) platforms.push('facebook')
+
+    const resolvedMode: 'publish' | 'schedule' | 'draft' =
+      mode === 'publish' && scheduledAt ? 'schedule' : mode
+
     try {
       const res = await fetch('/api/se/social/posts', {
         method: 'POST',
@@ -220,34 +301,67 @@ export function SocialAdminPanel() {
         body: JSON.stringify({
           slogan: slogan.trim(),
           extra: extra.trim() || undefined,
-          hub: postHub,
+          hub: showDestination ? postHub : 'General',
+          brand,
           image_url: postImage.trim(),
           asset_id: selectedAssetId || undefined,
           platforms,
+          scheduled_at: scheduledAt
+            ? new Date(scheduledAt).toISOString()
+            : null,
+          mode: resolvedMode,
         }),
       })
       const data = await res.json()
-      const bits = [
-        data.instagram_published ? 'Instagram OK' : null,
-        data.facebook_published ? 'Facebook OK' : null,
-      ].filter(Boolean)
-      if (bits.length) setOkMsg(bits.join(' · '))
-      const errs = [
-        data.error,
-        data.errors?.instagram,
-        data.errors?.facebook,
-      ].filter(Boolean)
-      if (errs.length) setError(errs.join(' | '))
-      if (!bits.length && !errs.length) {
-        setError('Nada foi publicado.')
-      }
-      if (bits.length) {
-        setSlogan('')
-        setExtra('')
+      if (data.migration_needed) setMigrationNeeded(true)
+
+      if (resolvedMode === 'draft') {
+        if (res.ok) {
+          setOkMsg('Rascunho guardado.')
+          setSlogan('')
+          setExtra('')
+          setTopic('')
+          setScheduledAt('')
+        } else {
+          setError(data.error || 'Erro ao guardar rascunho')
+        }
+      } else if (resolvedMode === 'schedule') {
+        if (res.ok) {
+          setOkMsg(
+            `Agendado para ${new Date(scheduledAt).toLocaleString('pt-PT')}.`
+          )
+          setSlogan('')
+          setExtra('')
+          setTopic('')
+          setScheduledAt('')
+        } else {
+          setError(data.error || 'Erro ao agendar')
+        }
+      } else {
+        const bits = [
+          data.instagram_published ? 'Instagram OK' : null,
+          data.facebook_published ? 'Facebook OK' : null,
+        ].filter(Boolean)
+        if (bits.length) setOkMsg(bits.join(' · '))
+        const errs = [
+          data.error,
+          data.errors?.instagram,
+          data.errors?.facebook,
+        ].filter(Boolean)
+        if (errs.length) setError(errs.join(' | '))
+        if (!bits.length && !errs.length) {
+          setError('Nada foi publicado.')
+        }
+        if (bits.length) {
+          setSlogan('')
+          setExtra('')
+          setTopic('')
+          setScheduledAt('')
+        }
       }
       await loadPosts()
     } catch {
-      setError('Erro de rede ao publicar.')
+      setError('Erro de rede ao guardar / publicar.')
     }
     setPubBusy(false)
   }
@@ -260,11 +374,63 @@ export function SocialAdminPanel() {
           Posts redes (sem blog)
         </h2>
         <p className="mt-1 text-[11px] text-slate-500 max-w-2xl">
-          Slogans e fotos para Instagram + Facebook. Não cria artigo no blog.
-          Organiza a biblioteca por destino (campos Algarve, Marbella,
-          Barcelona).
+          Slogans e fotos para Instagram + Facebook. Escolhe a marca, gera copy
+          com IA, publica já ou agenda. Não cria artigo no blog.
         </p>
       </div>
+
+      {/* Marca + destino */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label className="block space-y-1">
+            <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+              Marca
+            </span>
+            <select
+              className={inputCls}
+              value={brand}
+              onChange={(e) => setBrand(e.target.value as SocialBrand)}
+            >
+              {SOCIAL_BRANDS.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </label>
+          {showDestination ? (
+            <label className="block space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                Destino (SportsEvents)
+              </span>
+              <select
+                className={inputCls}
+                value={postHub}
+                onChange={(e) => setPostHub(e.target.value as SocialHub)}
+              >
+                {SOCIAL_HUBS.map((h) => (
+                  <option key={h} value={h}>
+                    {h}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="text-[11px] text-slate-500 self-end pb-2">
+              Destino só aparece para SportsEvents. Post ao nível da marca{' '}
+              {brand}.
+            </p>
+          )}
+        </div>
+      </section>
+
+      {migrationNeeded && (
+        <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+          BD precisa da migration brand/status/scheduled_at — SQL em{' '}
+          <code className="text-amber-100">docs/hub-119-social-brand-schedule.sql</code>{' '}
+          (Supabase SE).
+        </p>
+      )}
 
       {error && (
         <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">
@@ -285,23 +451,27 @@ export function SocialAdminPanel() {
           </h3>
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
-                <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-                  Destino
-                </span>
-                <select
-                  className={inputCls}
-                  value={libHub}
-                  onChange={(e) => setLibHub(e.target.value as SocialHub)}
-                  disabled={libBusy}
-                >
-                  {SOCIAL_HUBS.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {showDestination ? (
+                <label className="block space-y-1">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                    Destino
+                  </span>
+                  <select
+                    className={inputCls}
+                    value={libHub}
+                    onChange={(e) => setLibHub(e.target.value as SocialHub)}
+                    disabled={libBusy}
+                  >
+                    {SOCIAL_HUBS.map((h) => (
+                      <option key={h} value={h}>
+                        {h}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <div />
+              )}
               <label className="block space-y-1">
                 <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                   Prefixo título (opc.)
@@ -342,47 +512,52 @@ export function SocialAdminPanel() {
               />
             </label>
             <p className="text-[10px] text-slate-500">
-              Podes seleccionar várias imagens de uma vez. Cada uma fica na
-              biblioteca do destino escolhido (máx. 10 MB por ficheiro).
+              Podes seleccionar várias imagens de uma vez
+              {showDestination
+                ? ' (biblioteca por destino Algarve / Marbella / Barcelona / General)'
+                : ''}
+              .
             </p>
             {libProgress && (
               <p className="text-[11px] text-cyan-300/80">{libProgress}</p>
             )}
           </div>
 
-          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => setHubFilter('all')}
-              className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
-                hubFilter === 'all'
-                  ? 'bg-cyan-500/20 text-cyan-300'
-                  : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              Todos
-            </button>
-            {SOCIAL_HUBS.map((h) => (
+          {showDestination && (
+            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800">
               <button
-                key={h}
                 type="button"
-                onClick={() => setHubFilter(h)}
+                onClick={() => setHubFilter('all')}
                 className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
-                  hubFilter === h
+                  hubFilter === 'all'
                     ? 'bg-cyan-500/20 text-cyan-300'
                     : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
-                {h}
+                Todos
               </button>
-            ))}
-          </div>
+              {SOCIAL_HUBS.map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => setHubFilter(h)}
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                    hubFilter === h
+                      ? 'bg-cyan-500/20 text-cyan-300'
+                      : 'text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {h}
+                </button>
+              ))}
+            </div>
+          )}
 
           {loading ? (
             <p className="text-[11px] text-slate-500">A carregar…</p>
           ) : assets.length === 0 ? (
             <p className="text-[11px] text-slate-500">
-              Ainda sem fotos. Carrega campos Algarve / Marbella / Barcelona.
+              Ainda sem fotos. Carrega imagens para a biblioteca.
             </p>
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
@@ -430,7 +605,37 @@ export function SocialAdminPanel() {
           <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300">
             Criar e publicar
           </h3>
-          <form onSubmit={(e) => void publishSocial(e)} className="space-y-3">
+          <form
+            onSubmit={(e) => void submitPost(e, 'publish')}
+            className="space-y-3"
+          >
+            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+              <label className="block space-y-1">
+                <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                  Tópico / Briefing
+                </span>
+                <textarea
+                  className={`${inputCls} min-h-[64px] resize-y`}
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="ex. Camp Algarve primavera — clubes Bélgica, foco manhãs de treino…"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={aiBusy || !topic.trim()}
+                onClick={() => void generateAiCopy()}
+                className="inline-flex items-center gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 hover:bg-yellow-500/15 disabled:opacity-50 text-yellow-200 font-bold text-xs px-3 py-2"
+              >
+                {aiBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                {aiBusy ? 'A gerar…' : 'Gerar texto com IA'}
+              </button>
+            </div>
+
             <label className="block space-y-1">
               <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                 Slogan / texto
@@ -445,30 +650,14 @@ export function SocialAdminPanel() {
             </label>
             <label className="block space-y-1">
               <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-                Extra (opc.)
+                Extra (opc. / hashtags)
               </span>
               <textarea
                 className={`${inputCls} min-h-[56px] resize-y`}
                 value={extra}
                 onChange={(e) => setExtra(e.target.value)}
-                placeholder="Linha de apoio curta…"
+                placeholder="Linha de apoio ou hashtags…"
               />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-                Destino
-              </span>
-              <select
-                className={inputCls}
-                value={postHub}
-                onChange={(e) => setPostHub(e.target.value as SocialHub)}
-              >
-                {SOCIAL_HUBS.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </select>
             </label>
 
             <div className="space-y-2">
@@ -508,7 +697,7 @@ export function SocialAdminPanel() {
                   setPostImage(url)
                 }}
                 kind="social"
-                slug={postHub.toLowerCase()}
+                slug={(showDestination ? postHub : 'General').toLowerCase()}
                 previewAspect="square"
               />
             </div>
@@ -534,18 +723,47 @@ export function SocialAdminPanel() {
               </label>
             </div>
 
-            <button
-              type="submit"
-              disabled={pubBusy}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 font-bold text-xs px-4 py-2.5"
-            >
-              {pubBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Megaphone className="w-3.5 h-3.5" />
-              )}
-              {pubBusy ? 'A publicar…' : 'Publicar nas redes'}
-            </button>
+            <label className="block space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                Agendar para (data/hora) — opc.
+              </span>
+              <input
+                type="datetime-local"
+                className={inputCls}
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+              />
+              <span className="text-[10px] text-slate-500">
+                Se preenchido, «Publicar» guarda como agendado (cron horário).
+              </span>
+            </label>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={pubBusy}
+                className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 font-bold text-xs px-4 py-2.5"
+              >
+                {pubBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Megaphone className="w-3.5 h-3.5" />
+                )}
+                {pubBusy
+                  ? 'A processar…'
+                  : scheduledAt
+                    ? 'Agendar nas redes'
+                    : 'Publicar nas redes'}
+              </button>
+              <button
+                type="button"
+                disabled={pubBusy}
+                onClick={() => void submitPost(null, 'draft')}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-200 font-bold text-xs px-4 py-2.5"
+              >
+                Guardar rascunho
+              </button>
+            </div>
           </form>
         </section>
       </div>
@@ -575,7 +793,11 @@ export function SocialAdminPanel() {
                     {p.slogan}
                   </p>
                   <p className="text-[10px] text-slate-500 mt-0.5">
-                    {p.hub} ·{' '}
+                    {p.brand || 'SportsEvents'}
+                    {p.brand === 'SportsEvents' || !p.brand
+                      ? ` · ${p.hub}`
+                      : ''}{' '}
+                    · {statusLabel(p)} ·{' '}
                     {new Date(p.created_at).toLocaleString('pt-PT')} ·{' '}
                     {p.instagram_published ? 'IG✓' : 'IG✗'}{' '}
                     {p.facebook_published ? 'FB✓' : 'FB✗'}

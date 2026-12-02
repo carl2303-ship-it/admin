@@ -49,6 +49,11 @@
 # Cron diário (UTC): renovação SaaS Tour → payment link email
 # Função: netlify/functions/saas-renewal-cron.mts
 # Requer SAAS_RENEWAL_CRON_SECRET (ou CRON_SECRET) + BOOST_* no site admin.
+#
+# Cron horário (UTC): posts sociais agendados
+# Função: netlify/functions/social-schedule-cron.mts → /api/cron/social-scheduled
+# Secret: SOCIAL_SCHEDULE_CRON_SECRET | SAAS_RENEWAL_CRON_SECRET | CRON_SECRET
+# Requer META_* + migration social_posts.brand/status/scheduled_at (docs/migrations).
 
 # ---------------------------------------------------------------------------
 # Branch de produção (CRÍTICO)
