@@ -8,18 +8,39 @@ import {
   publicShareUrl,
 } from '@/lib/sportsevents/content-automation/meta-publish'
 import { siteOrigin } from '@/lib/sportsevents/content-automation/covers'
+import { resolveCoverForSocial } from '@/lib/sportsevents/content-automation/generate-cover'
 import {
   FACEBOOK_CAPTION_MAX,
   INSTAGRAM_CAPTION_MAX,
   buildSocialCaption,
 } from '@/lib/sportsevents/content-automation/social-caption'
+import {
+  isContentDestination,
+  type ContentDestination,
+} from '@/lib/sportsevents/content-automation/types'
+import {
+  brandHashtags,
+  isSocialBrand,
+  type SocialBrand,
+} from '@/lib/sportsevents/content-automation/social-brands'
+import {
+  isSocialHub,
+  type SocialHub,
+} from '@/lib/sportsevents/content-automation/social-hubs'
 
 export const runtime = 'nodejs'
-export const maxDuration = 60
+export const maxDuration = 90
 
 /**
- * Republica um post existente no Instagram e/ou Facebook.
- * Body: { "slug": "…", "platforms"?: ["instagram","facebook"] }
+ * Publica um post existente no Instagram e/ou Facebook (opcional por plataforma).
+ * Body: {
+ *   slug | post_id,
+ *   platforms?: ["instagram","facebook"],
+ *   caption?,
+ *   destination?: Marbella|Algarve|Barcelona (fallback de capa),
+ *   brand?: BoostPadel|Padel One|SportsEvents (hashtags),
+ *   hub?: SocialHub
+ * }
  */
 export async function POST(request: Request) {
   const auth = await requireSeStaff()
@@ -35,6 +56,9 @@ export async function POST(request: Request) {
     post_id?: string
     caption?: string
     platforms?: Array<'instagram' | 'facebook'>
+    destination?: string
+    brand?: string
+    hub?: string
   }
   try {
     body = await request.json()
@@ -70,16 +94,50 @@ export async function POST(request: Request) {
   const wantFb =
     !body.platforms?.length || body.platforms.includes('facebook')
 
+  if (!wantIg && !wantFb) {
+    return NextResponse.json(
+      { error: 'Selecciona pelo menos Instagram ou Facebook.' },
+      { status: 400 }
+    )
+  }
+
+  const destination: ContentDestination | null = isContentDestination(
+    String(body.destination || '')
+  )
+    ? (body.destination as ContentDestination)
+    : 'Algarve'
+
+  const brand: SocialBrand =
+    body.brand && isSocialBrand(body.brand) ? body.brand : 'SportsEvents'
+  const hub: SocialHub =
+    body.hub && isSocialHub(body.hub)
+      ? body.hub
+      : brand === 'SportsEvents'
+        ? (destination as SocialHub)
+        : 'General'
+
   const origin = siteOrigin()
   const blogUrl = `${origin}/blog/${post.slug}`
   const shareUrl = publicShareUrl(blogUrl)
-  let imageUrl =
-    post.cover_image || `${origin}/brand/logo.png`
-  imageUrl = publicShareUrl(imageUrl)
-  if (!/^https:\/\//i.test(imageUrl)) {
-    imageUrl = `https://sportsevents.app/brand/logo.png`
+
+  const cover = await resolveCoverForSocial({
+    coverImage: post.cover_image,
+    destination,
+    title: post.title,
+    slug: post.slug,
+    tryAi: true,
+  })
+  const imageUrl = cover.url
+
+  // Se a capa veio de fallback e o post não tinha imagem, grava para próximas vezes
+  if (cover.source !== 'article' && cover.source !== 'logo' && !post.cover_image) {
+    await client
+      .from('posts')
+      .update({ cover_image: imageUrl, updated_at: new Date().toISOString() })
+      .eq('id', post.id)
   }
 
+  const hashtags = brandHashtags(brand, hub)
   const captionBase = {
     title: post.title,
     excerpt: post.excerpt,
@@ -87,6 +145,7 @@ export async function POST(request: Request) {
     meta_description: post.meta_description,
     blogUrl: shareUrl,
     preferredCaption: body.caption,
+    hashtags,
   }
   const igCaption = buildSocialCaption({
     ...captionBase,
@@ -117,6 +176,8 @@ export async function POST(request: Request) {
         blog_post_url: shareUrl,
         instagram_published: false,
         facebook_published: false,
+        cover_source: cover.source,
+        image_url: imageUrl,
         errors: {
           config: `Faltam variáveis Meta ${where}: ${missing.join(', ')}`,
         },
@@ -168,6 +229,9 @@ export async function POST(request: Request) {
       blog_post_url: shareUrl,
       slug: post.slug,
       image_url: imageUrl,
+      cover_source: cover.source,
+      brand,
+      hub,
       instagram_published,
       facebook_published,
       instagram_media_id,

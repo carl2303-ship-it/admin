@@ -5,7 +5,15 @@ export type ContentDestination = (typeof CONTENT_DESTINATIONS)[number]
 export type GenerateAndPublishInput = {
   topic: string
   target_destination: ContentDestination
+  /** @deprecated Prefer generate-draft + publish manual. Default false. */
   auto_publish_social?: boolean
+  /** Se true, grava já no Supabase (legado). UI do hub usa generate-draft. */
+  save_to_blog?: boolean
+}
+
+export type GenerateDraftInput = {
+  topic: string
+  target_destination: ContentDestination
 }
 
 export type GeneratedArticle = {

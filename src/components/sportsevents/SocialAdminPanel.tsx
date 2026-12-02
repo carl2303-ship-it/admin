@@ -131,6 +131,34 @@ export function SocialAdminPanel() {
     }
   }, [brand])
 
+  /** Handoff do Blog SE («Preparar → Redes & Meta»). */
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('hub-social-draft-from-blog')
+      if (!raw) return
+      sessionStorage.removeItem('hub-social-draft-from-blog')
+      const draft = JSON.parse(raw) as {
+        brand?: string
+        hub?: string
+        slogan?: string
+        extra?: string
+        image_url?: string
+      }
+      if (draft.brand && (SOCIAL_BRANDS as readonly string[]).includes(draft.brand)) {
+        setBrand(draft.brand as SocialBrand)
+      }
+      if (draft.hub && (SOCIAL_HUBS as readonly string[]).includes(draft.hub)) {
+        setPostHub(draft.hub as SocialHub)
+      }
+      if (draft.slogan) setSlogan(draft.slogan)
+      if (draft.extra) setExtra(draft.extra)
+      if (draft.image_url) setPostImage(draft.image_url)
+      setOkMsg('Rascunho importado do Blog SE — revê e publica ou agenda.')
+    } catch {
+      // ignore
+    }
+  }, [])
+
   async function uploadFilesToLibrary(files: FileList | File[]) {
     const list = Array.from(files).filter((f) => f.type.startsWith('image/'))
     if (!list.length) {

@@ -16,6 +16,10 @@ export {
 } from '@/lib/sportsevents/content-automation/meta-publish'
 export { coverImageForDestination, siteOrigin } from '@/lib/sportsevents/content-automation/covers'
 export {
+  resolveCoverForSocial,
+  tryGenerateAiCover,
+} from '@/lib/sportsevents/content-automation/generate-cover'
+export {
   FACEBOOK_CAPTION_MAX,
   INSTAGRAM_CAPTION_MAX,
   buildSocialCaption,

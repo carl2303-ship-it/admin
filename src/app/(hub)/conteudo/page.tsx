@@ -7,7 +7,7 @@ const LINKS = [
   {
     href: '/conteudo/blog-se',
     title: 'Blog SportsEvents',
-    desc: 'CRUD posts SEO + AI gerar/publicar + republicar IG/FB',
+    desc: 'Rascunho IA → rever → publicar site; IG/FB opcional',
     icon: Newspaper,
   },
   {

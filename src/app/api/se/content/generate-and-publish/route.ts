@@ -9,6 +9,7 @@ import {
   buildSocialCaption,
 } from '@/lib/sportsevents/content-automation/social-caption'
 import { siteOrigin } from '@/lib/sportsevents/content-automation/covers'
+import { resolveCoverForSocial } from '@/lib/sportsevents/content-automation/generate-cover'
 import {
   isContentDestination,
   type GenerateAndPublishInput,
@@ -60,7 +61,9 @@ export async function POST(request: Request) {
 
   const topic = String(body.topic || '').trim()
   const destination = String(body.target_destination || '').trim()
+  // Legado: por omissão NÃO publica redes (Carlos revê no formulário).
   const autoPublish = Boolean(body.auto_publish_social)
+  const saveToBlog = body.save_to_blog !== false
 
   if (!topic) {
     return NextResponse.json({ error: 'topic é obrigatório.' }, { status: 400 })
@@ -95,6 +98,21 @@ export async function POST(request: Request) {
   }
 
   result.social_caption = article.social_caption
+
+  if (!saveToBlog) {
+    result.success = true
+    result.slug = article.slug
+    return NextResponse.json({
+      ...result,
+      draft: true,
+      title: article.title,
+      excerpt: article.excerpt,
+      content: article.content,
+      meta_title: article.meta_title,
+      meta_description: article.meta_description,
+      category: article.category,
+    })
+  }
 
   let saved
   try {
@@ -134,10 +152,14 @@ export async function POST(request: Request) {
       return NextResponse.json(result, { status: 207 })
     }
 
-    const cover = saved.cover_image
-    if (!cover) {
-      result.errors!.instagram = 'Sem cover_image para Instagram.'
-    }
+    const cover = await resolveCoverForSocial({
+      coverImage: saved.cover_image,
+      destination,
+      title: article.title,
+      topic,
+      slug: saved.slug,
+      tryAi: true,
+    })
 
     const captionBase = {
       title: article.title,
@@ -160,7 +182,7 @@ export async function POST(request: Request) {
     const social = await publishSocialBundle({
       caption: socialCaption,
       facebookCaption,
-      imageUrl: cover || `${origin}/brand/logo.png`,
+      imageUrl: cover.url,
       blogUrl,
     })
 
@@ -168,9 +190,6 @@ export async function POST(request: Request) {
     result.facebook_published = social.facebook_published
     if (social.instagram_error) result.errors!.instagram = social.instagram_error
     if (social.facebook_error) result.errors!.facebook = social.facebook_error
-  } else {
-    result.errors!.instagram = 'auto_publish_social=false — redes não pedidas.'
-    result.errors!.facebook = 'auto_publish_social=false — redes não pedidas.'
   }
 
   result.success = true

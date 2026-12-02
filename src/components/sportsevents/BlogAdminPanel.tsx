@@ -5,14 +5,22 @@ import Link from 'next/link'
 import {
   CheckCircle2,
   ExternalLink,
+  Megaphone,
   Newspaper,
   Plus,
   Save,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { BLOG_CATEGORIES, type BlogCategory } from '@/lib/sportsevents/blog-shared'
 import { ImageUploadField } from '@/components/sportsevents/ImageUploadField'
 import { ensureBlogHtml } from '@/lib/sportsevents/blog-html'
+import {
+  HUB_BRANDS,
+  type HubBrand,
+} from '@/lib/sportsevents/hub-brands'
+
+const SOCIAL_DRAFT_KEY = 'hub-social-draft-from-blog'
 
 function BlogContentPreview({ content }: { content: string }) {
   const html = ensureBlogHtml(content)
@@ -53,6 +61,7 @@ type FormState = {
   meta_description: string
   author_name: string
   published: boolean
+  social_caption: string
 }
 
 function emptyForm(): FormState {
@@ -67,10 +76,11 @@ function emptyForm(): FormState {
     meta_description: '',
     author_name: 'SportsEvents Editorial',
     published: false,
+    social_caption: '',
   }
 }
 
-function postToForm(p: AdminPost): FormState {
+function postToForm(p: AdminPost, caption = ''): FormState {
   return {
     title: p.title,
     slug: p.slug,
@@ -82,6 +92,7 @@ function postToForm(p: AdminPost): FormState {
     meta_description: p.meta_description || '',
     author_name: p.author_name || 'SportsEvents Team',
     published: Boolean(p.published_at),
+    social_caption: caption,
   }
 }
 
@@ -107,8 +118,10 @@ export function BlogAdminPanel() {
   const [aiDestination, setAiDestination] = useState<
     'Marbella' | 'Algarve' | 'Barcelona'
   >('Algarve')
-  const [aiSocial, setAiSocial] = useState(true)
   const [aiBusy, setAiBusy] = useState(false)
+  const [socialBrand, setSocialBrand] = useState<HubBrand>('SportsEvents')
+  const [pubIg, setPubIg] = useState(false)
+  const [pubFb, setPubFb] = useState(false)
   const [metaReady, setMetaReady] = useState<{
     ready_for_facebook: boolean
     ready_for_instagram: boolean
@@ -125,6 +138,7 @@ export function BlogAdminPanel() {
     scopes?: string[]
   } | null>(null)
   const [socialBusy, setSocialBusy] = useState(false)
+  const [captionBusy, setCaptionBusy] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -166,7 +180,7 @@ export function BlogAdminPanel() {
 
   function startEdit(p: AdminPost) {
     setEditingId(p.id)
-    setForm(postToForm(p))
+    setForm(postToForm(p, form.social_caption))
     setOkMsg(null)
     setError(null)
   }
@@ -178,8 +192,16 @@ export function BlogAdminPanel() {
     setOkMsg(null)
 
     const payload = {
-      ...form,
+      title: form.title,
       slug: form.slug.trim() || slugify(form.title),
+      excerpt: form.excerpt,
+      content: form.content,
+      cover_image: form.cover_image,
+      category: form.category,
+      meta_title: form.meta_title,
+      meta_description: form.meta_description,
+      author_name: form.author_name,
+      published: form.published,
     }
 
     try {
@@ -199,7 +221,7 @@ export function BlogAdminPanel() {
       }
       setOkMsg(editingId ? 'Artigo atualizado.' : 'Artigo criado.')
       setEditingId(data.post.id)
-      setForm(postToForm(data.post))
+      setForm(postToForm(data.post, form.social_caption))
       await load()
     } catch {
       setError('Erro de rede ao guardar.')
@@ -220,7 +242,8 @@ export function BlogAdminPanel() {
     await load()
   }
 
-  async function runAiGenerate() {
+  /** Só preenche o formulário — sem gravar nem Meta. */
+  async function runAiDraft() {
     if (!aiTopic.trim()) {
       setError('Indica um topic para a IA.')
       return
@@ -229,74 +252,137 @@ export function BlogAdminPanel() {
     setError(null)
     setOkMsg(null)
     try {
-      const res = await fetch('/api/se/content/generate-and-publish', {
+      const res = await fetch('/api/se/content/generate-draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic: aiTopic.trim(),
           target_destination: aiDestination,
-          auto_publish_social: aiSocial,
         }),
       })
       const data = await res.json()
-      if (!res.ok && !data.success) {
-        setError(
-          data.error ||
-            data.errors?.generation ||
-            data.errors?.blog ||
-            'Falha na geração automática'
-        )
+      if (!res.ok || data.success === false) {
+        setError(data.error || 'Falha na geração do rascunho')
         setAiBusy(false)
         return
       }
-      const bits = [
-        data.blog_post_url ? `Blog: ${data.blog_post_url}` : null,
-        data.instagram_published ? 'Instagram OK' : null,
-        data.facebook_published ? 'Facebook OK' : null,
-      ].filter(Boolean)
-      setOkMsg(bits.join(' · ') || 'Artigo gerado.')
-      const socialErrs = [
-        data.errors?.instagram,
-        data.errors?.facebook,
-        data.errors?.config,
-      ].filter(Boolean)
-      if (socialErrs.length) {
-        setError(socialErrs.join(' | '))
-      }
-      await load()
-      if (data.slug) {
-        const listRes = await fetch('/api/se/blog')
-        const listData = await listRes.json()
-        const found = (listData.posts || []).find(
-          (p: AdminPost) => p.slug === data.slug
-        )
-        if (found) startEdit(found)
-      }
+
+      setEditingId(null)
+      setForm({
+        title: data.title || '',
+        slug: data.slug || slugify(data.title || ''),
+        excerpt: data.excerpt || '',
+        content: data.content || '',
+        cover_image: data.cover_image || '',
+        category: (BLOG_CATEGORIES.includes(data.category)
+          ? data.category
+          : 'Destinations') as BlogCategory,
+        meta_title: data.meta_title || '',
+        meta_description: data.meta_description || '',
+        author_name: 'SportsEvents Editorial',
+        published: false,
+        social_caption: data.social_caption || '',
+      })
+      setPubIg(false)
+      setPubFb(false)
+      setOkMsg(
+        'Rascunho IA no formulário. Revê texto + capa; depois guarda / publica no site. Redes são opcionais.'
+      )
     } catch {
-      setError('Erro de rede na geração automática.')
+      setError('Erro de rede na geração do rascunho.')
     }
     setAiBusy(false)
   }
 
-  async function republishSocial(
-    platforms?: Array<'instagram' | 'facebook'>
-  ) {
+  async function regenerateCaptionForBrand() {
+    const topic =
+      aiTopic.trim() ||
+      form.title.trim() ||
+      form.excerpt.trim() ||
+      form.social_caption.trim()
+    if (!topic) {
+      setError('Precisas de topic ou título para regenerar a caption.')
+      return
+    }
+    setCaptionBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/ai/generate-social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic,
+          brand: socialBrand,
+          hub: socialBrand === 'SportsEvents' ? aiDestination : 'General',
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error || 'Falha ao gerar caption da marca')
+        setCaptionBusy(false)
+        return
+      }
+      const caption = [data.slogan, data.extra].filter(Boolean).join('\n\n')
+      setForm((f) => ({ ...f, social_caption: caption }))
+      setOkMsg(`Caption regenerada para ${socialBrand}.`)
+    } catch {
+      setError('Erro de rede ao gerar caption.')
+    }
+    setCaptionBusy(false)
+  }
+
+  function sendCaptionToSocialTab() {
+    const slogan =
+      form.social_caption.trim() ||
+      form.excerpt.trim() ||
+      form.title.trim()
+    if (!slogan) {
+      setError('Não há caption/texto para enviar às Redes.')
+      return
+    }
+    try {
+      sessionStorage.setItem(
+        SOCIAL_DRAFT_KEY,
+        JSON.stringify({
+          brand: socialBrand,
+          hub: socialBrand === 'SportsEvents' ? aiDestination : 'General',
+          slogan: form.social_caption.trim() || slogan,
+          extra: '',
+          image_url: form.cover_image || '',
+          from: 'blog-se',
+          at: Date.now(),
+        })
+      )
+      setOkMsg('Texto preparado. Abre Redes & Meta para continuar.')
+    } catch {
+      setError('Não foi possível guardar o draft para Redes.')
+    }
+  }
+
+  async function publishSelectedSocial() {
     if (!form.slug.trim()) {
       setError('Guarda o artigo com slug antes de publicar nas redes.')
       return
     }
-    const needIg = !platforms?.length || platforms.includes('instagram')
-    const needFb = !platforms?.length || platforms.includes('facebook')
+    if (!pubIg && !pubFb) {
+      setError('Marca Instagram e/ou Facebook (opcional — só se quiseres redes).')
+      return
+    }
+    const platforms: Array<'instagram' | 'facebook'> = []
+    if (pubIg) platforms.push('instagram')
+    if (pubFb) platforms.push('facebook')
+
     if (
       metaReady &&
-      ((needFb && !metaReady.ready_for_facebook) ||
-        (needIg && !metaReady.ready_for_instagram))
+      ((pubFb && !metaReady.ready_for_facebook) ||
+        (pubIg && !metaReady.ready_for_instagram))
     ) {
       setError(
-        'Meta incompleto: preenche META_PAGE_ACCESS_TOKEN, META_PAGE_ID e INSTAGRAM_BUSINESS_ACCOUNT_ID no .env.local e reinicia o next dev.'
+        'Meta incompleto: preenche META_PAGE_ACCESS_TOKEN, META_PAGE_ID e INSTAGRAM_BUSINESS_ACCOUNT_ID no .env.local / Netlify.'
       )
       return
     }
+
     setSocialBusy(true)
     setError(null)
     setOkMsg(null)
@@ -306,13 +392,20 @@ export function BlogAdminPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slug: form.slug.trim(),
-          ...(platforms?.length ? { platforms } : {}),
+          platforms,
+          caption: form.social_caption || undefined,
+          destination: aiDestination,
+          brand: socialBrand,
+          hub: socialBrand === 'SportsEvents' ? aiDestination : 'General',
         }),
       })
       const data = await res.json()
       const bits = [
         data.instagram_published ? 'Instagram OK' : null,
         data.facebook_published ? 'Facebook OK' : null,
+        data.cover_source && data.cover_source !== 'article'
+          ? `capa=${data.cover_source}`
+          : null,
       ].filter(Boolean)
       if (bits.length) setOkMsg(bits.join(' · '))
       const errs = [
@@ -324,6 +417,9 @@ export function BlogAdminPanel() {
       if (errs.length) setError(errs.join(' | '))
       if (!bits.length && !errs.length) {
         setError('Nada foi publicado nas redes.')
+      }
+      if (data.image_url && !form.cover_image) {
+        setForm((f) => ({ ...f, cover_image: data.image_url }))
       }
     } catch {
       setError('Erro de rede ao publicar nas redes.')
@@ -340,9 +436,8 @@ export function BlogAdminPanel() {
             Gestão do Blog (SEO)
           </h2>
           <p className="mt-1 text-[11px] text-slate-500 max-w-xl">
-            Artigos em inglês para tráfego orgânico. Conteúdo HTML simples
-            (&lt;p&gt;, &lt;h2&gt;, &lt;ul&gt;, &lt;a&gt;). Rascunhos não
-            aparecem no site até publicares.
+            Fluxo em dois passos: 1) Gerar rascunho IA no formulário · 2) Revê
+            texto + capa e publica no site. Instagram/Facebook são opcionais.
           </p>
         </div>
         <button
@@ -368,57 +463,26 @@ export function BlogAdminPanel() {
       <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-4 space-y-3">
         <div>
           <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300">
-            Gerar com IA + redes sociais
+            Gerar rascunho IA
           </h3>
           <p className="text-[11px] text-slate-500 mt-1">
-            Cria artigo no blog (OpenAI / Netlify AI Gateway) e, se o checkbox
-            estiver activo, publica no Instagram e Facebook via Meta.
+            Preenche o formulário à direita (título, slug, excerpt, SEO, conteúdo,
+            sugestão de caption e capa do hub). Não publica sozinho.
           </p>
           {metaReady && (
-            <div className="mt-2 space-y-1">
-              <p
-                className={`text-[11px] ${
-                  metaReady.ready_for_facebook && metaReady.ready_for_instagram
-                    ? 'text-emerald-400'
-                    : 'text-amber-400'
-                }`}
-              >
-                Meta env:{' '}
-                {metaReady.meta_page_token ? 'token✓' : 'token✗'} ·{' '}
-                {metaReady.meta_page_id ? 'page✓' : 'page✗'} ·{' '}
-                {metaReady.instagram_business_id ? 'IG✓' : 'IG✗'}
-                {metaReady.token_type ? ` · tipo=${metaReady.token_type}` : ''}
-              </p>
-              <p
-                className={`text-[11px] ${
-                  metaReady.has_pages_manage_posts
-                    ? 'text-emerald-400'
-                    : 'text-rose-400'
-                }`}
-              >
-                FB permissão pages_manage_posts:{' '}
-                {metaReady.has_pages_manage_posts
-                  ? '✓ no token'
-                  : '✗ AUSENTE no token actual'}
-              </p>
-              {metaReady.token_page_id && (
-                <p
-                  className={`text-[11px] ${
-                    metaReady.page_id_matches_token
-                      ? 'text-emerald-400'
-                      : 'text-rose-400'
-                  }`}
-                >
-                  Token é da página:{' '}
-                  {metaReady.token_page_name || metaReady.token_page_id}
-                  {!metaReady.page_id_matches_token
-                    ? metaReady.configured_page_id
-                      ? ` — mas META_PAGE_ID=${metaReady.configured_page_id} (não corresponde). Actualiza META_PAGE_ID no .env.local para ${metaReady.token_page_id}.`
-                      : ` — META_PAGE_ID está vazio no .env.local. Define META_PAGE_ID=${metaReady.token_page_id} e reinicia o next dev.`
-                    : ' ✓'}
-                </p>
-              )}
-            </div>
+            <p
+              className={`mt-2 text-[11px] ${
+                metaReady.ready_for_facebook || metaReady.ready_for_instagram
+                  ? 'text-emerald-400'
+                  : 'text-amber-400'
+              }`}
+            >
+              Meta env:{' '}
+              {metaReady.meta_page_token ? 'token✓' : 'token✗'} ·{' '}
+              {metaReady.meta_page_id ? 'page✓' : 'page✗'} ·{' '}
+              {metaReady.instagram_business_id ? 'IG✓' : 'IG✗'}
+              {' — '}redes só quando tu pedires.
+            </p>
           )}
         </div>
         <div className="grid sm:grid-cols-[1fr_160px_auto] gap-2 items-end">
@@ -435,7 +499,7 @@ export function BlogAdminPanel() {
           </label>
           <label className="block space-y-1">
             <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-              Hub
+              Hub (capa)
             </span>
             <select
               className={inputCls}
@@ -454,21 +518,13 @@ export function BlogAdminPanel() {
           <button
             type="button"
             disabled={aiBusy}
-            onClick={() => void runAiGenerate()}
-            className="rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-xs px-4 py-2.5"
+            onClick={() => void runAiDraft()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-xs px-4 py-2.5"
           >
-            {aiBusy ? 'A gerar…' : 'Gerar & publicar'}
+            <Sparkles className="w-3.5 h-3.5" />
+            {aiBusy ? 'A gerar…' : 'Gerar Rascunho IA'}
           </button>
         </div>
-        <label className="inline-flex items-center gap-2 text-xs text-slate-200 font-semibold">
-          <input
-            type="checkbox"
-            checked={aiSocial}
-            onChange={(e) => setAiSocial(e.target.checked)}
-            className="rounded border-slate-600 accent-cyan-400"
-          />
-          Publicar também no Instagram + Facebook (obrigatório marcar)
-        </label>
       </div>
 
       <div className="grid lg:grid-cols-[280px_minmax(0,1fr)] gap-6">
@@ -615,6 +671,10 @@ export function BlogAdminPanel() {
                 slug={form.slug || 'draft'}
                 allowUrlFallback
               />
+              <p className="mt-1 text-[10px] text-slate-500">
+                Sem capa no Meta: gera AI ou usa default do hub (
+                {aiDestination}).
+              </p>
             </div>
             <label className="block space-y-1 sm:col-span-2">
               <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
@@ -682,6 +742,19 @@ export function BlogAdminPanel() {
                 <BlogContentPreview content={form.content} />
               </div>
             )}
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                Sugestão caption redes (não grava no post)
+              </span>
+              <textarea
+                className={`${inputCls} min-h-[120px]`}
+                value={form.social_caption}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, social_caption: e.target.value }))
+                }
+                placeholder="Caption Instagram/Facebook sugerida pela IA…"
+              />
+            </label>
           </div>
 
           <label className="inline-flex items-center gap-2 text-xs text-slate-300">
@@ -695,6 +768,78 @@ export function BlogAdminPanel() {
             />
             Publicado no site (/blog)
           </label>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Megaphone className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                Redes (opcional)
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-[160px_1fr] gap-2">
+              <label className="block space-y-1">
+                <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                  Marca
+                </span>
+                <select
+                  className={inputCls}
+                  value={socialBrand}
+                  onChange={(e) =>
+                    setSocialBrand(e.target.value as HubBrand)
+                  }
+                >
+                  {HUB_BRANDS.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap items-end gap-2">
+                <button
+                  type="button"
+                  disabled={captionBusy}
+                  onClick={() => void regenerateCaptionForBrand()}
+                  className="rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-200 font-bold text-xs px-3 py-2.5"
+                >
+                  {captionBusy ? 'A gerar…' : 'Regenerar caption (marca)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={sendCaptionToSocialTab}
+                  className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 font-bold text-xs px-3 py-2.5"
+                >
+                  Preparar → Redes & Meta
+                </button>
+                <Link
+                  href="/conteudo/social"
+                  className="inline-flex items-center rounded-xl border border-slate-700 px-3 py-2.5 text-xs text-slate-300 hover:bg-slate-800"
+                >
+                  Abrir Redes & Meta
+                </Link>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs text-slate-300">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={pubIg}
+                  onChange={(e) => setPubIg(e.target.checked)}
+                  className="rounded border-slate-600 accent-cyan-400"
+                />
+                Instagram
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={pubFb}
+                  onChange={(e) => setPubFb(e.target.checked)}
+                  className="rounded border-slate-600 accent-cyan-400"
+                />
+                Facebook
+              </label>
+            </div>
+          </div>
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -710,43 +855,19 @@ export function BlogAdminPanel() {
                   : 'Criar artigo'}
             </button>
             {editingId && form.slug && (
-              <>
-                <button
-                  type="button"
-                  disabled={
-                    socialBusy ||
-                    Boolean(
-                      metaReady &&
-                        (!metaReady.ready_for_facebook ||
-                          !metaReady.ready_for_instagram)
-                    )
-                  }
-                  title={
-                    metaReady &&
-                    (!metaReady.ready_for_facebook ||
-                      !metaReady.ready_for_instagram)
-                      ? 'Configura META_* no .env.local primeiro'
-                      : undefined
-                  }
-                  onClick={() => void republishSocial()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 disabled:opacity-50 text-cyan-300 font-bold text-xs px-4 py-2.5"
-                >
-                  {socialBusy
-                    ? 'A publicar redes…'
-                    : 'Republicar Instagram + Facebook'}
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    socialBusy ||
-                    Boolean(metaReady && !metaReady.ready_for_facebook)
-                  }
-                  onClick={() => void republishSocial(['facebook'])}
-                  className="inline-flex items-center gap-2 rounded-xl border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 disabled:opacity-50 text-blue-300 font-bold text-xs px-4 py-2.5"
-                >
-                  Só Facebook
-                </button>
-              </>
+              <button
+                type="button"
+                disabled={socialBusy || (!pubIg && !pubFb)}
+                title={
+                  !pubIg && !pubFb
+                    ? 'Marca Instagram e/ou Facebook'
+                    : undefined
+                }
+                onClick={() => void publishSelectedSocial()}
+                className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 disabled:opacity-50 text-cyan-300 font-bold text-xs px-4 py-2.5"
+              >
+                {socialBusy ? 'A publicar redes…' : 'Publicar nas redes marcadas'}
+              </button>
             )}
           </div>
         </form>
