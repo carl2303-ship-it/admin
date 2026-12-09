@@ -59,6 +59,7 @@ export async function POST(request: Request) {
   let body: {
     slug?: string
     post_id?: string
+    site?: string
     caption?: string
     platforms?: Array<'instagram' | 'facebook'>
     destination?: string
@@ -76,10 +77,14 @@ export async function POST(request: Request) {
 
   let query = client
     .from('posts')
-    .select('id, slug, title, excerpt, content, cover_image, meta_description')
+    .select(
+      'id, slug, title, excerpt, content, cover_image, meta_description, site'
+    )
   if (body.post_id) query = query.eq('id', body.post_id)
-  else if (body.slug) query = query.eq('slug', String(body.slug).trim())
-  else {
+  else if (body.slug) {
+    query = query.eq('slug', String(body.slug).trim())
+    if (body.site) query = query.eq('site', String(body.site).trim())
+  } else {
     return NextResponse.json(
       { error: 'Indica slug ou post_id.' },
       { status: 400 }
@@ -121,8 +126,10 @@ export async function POST(request: Request) {
         ? (destination as SocialHub)
         : 'General'
 
-  const origin = siteOrigin()
-  const blogUrl = `${origin}/blog/${post.slug}`
+  const postSite = post.site === 'padel1' ? 'padel1' : 'se'
+  const blogOrigin =
+    postSite === 'padel1' ? 'https://padel1.app' : siteOrigin()
+  const blogUrl = `${blogOrigin.replace(/\/$/, '')}/blog/${post.slug}`
   const shareUrl = publicShareUrl(blogUrl)
 
   const cover = await resolveCoverForSocial({

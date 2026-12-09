@@ -6,8 +6,8 @@ import { Newspaper, Megaphone, Mail } from 'lucide-react'
 const LINKS = [
   {
     href: '/conteudo/blog-se',
-    title: 'Blog SportsEvents',
-    desc: 'Rascunho IA → rever → publicar site; IG/FB opcional',
+    title: 'Blogs',
+    desc: 'Publicar em sportsevents.app ou padel1.app; IG/FB opcional',
     icon: Newspaper,
   },
   {

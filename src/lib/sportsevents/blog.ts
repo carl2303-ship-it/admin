@@ -4,18 +4,25 @@ import {
   type BlogCategory,
   type BlogPost,
   type BlogPostListItem,
+  type BlogSite,
 } from '@/lib/sportsevents/blog-shared'
 
 export type {
   BlogCategory,
   BlogPost,
   BlogPostListItem,
+  BlogSite,
 } from '@/lib/sportsevents/blog-shared'
 export {
   BLOG_CATEGORIES,
+  BLOG_SITES,
+  BLOG_SITE_LABELS,
+  BLOG_SITE_ORIGINS,
   absoluteUrl,
+  blogPublicUrl,
   formatPostDate,
   isBlogCategory,
+  isBlogSite,
 } from '@/lib/sportsevents/blog-shared'
 
 export async function getSiteOrigin(): Promise<string> {
@@ -27,18 +34,22 @@ export async function getSiteOrigin(): Promise<string> {
 }
 
 const listSelect =
-  'id, title, slug, excerpt, cover_image, category, meta_title, meta_description, published_at, author_name'
+  'id, title, slug, excerpt, cover_image, category, site, meta_title, meta_description, published_at, author_name'
 
 export async function listPublishedPosts(opts?: {
   category?: BlogCategory | null
   q?: string | null
   limit?: number
+  /** Default `se` — sportsevents.app. Player usa `padel1`. */
+  site?: BlogSite | null
 }): Promise<BlogPostListItem[]> {
   try {
     const supabase = createPublicClient()
+    const site = opts?.site ?? 'se'
     let query = supabase
       .from('posts')
       .select(listSelect)
+      .eq('site', site)
       .not('published_at', 'is', null)
       .lte('published_at', new Date().toISOString())
       .order('published_at', { ascending: false })
@@ -70,13 +81,17 @@ export async function listPublishedPosts(opts?: {
   }
 }
 
-export async function getPostBySlug(slug: string): Promise<BlogPost | null> {
+export async function getPostBySlug(
+  slug: string,
+  site: BlogSite = 'se'
+): Promise<BlogPost | null> {
   try {
     const supabase = createPublicClient()
     const { data, error } = await supabase
       .from('posts')
       .select('*')
       .eq('slug', slug)
+      .eq('site', site)
       .not('published_at', 'is', null)
       .lte('published_at', new Date().toISOString())
       .maybeSingle()
@@ -93,7 +108,7 @@ export async function getPostBySlug(slug: string): Promise<BlogPost | null> {
 }
 
 export async function getRelatedPosts(
-  post: Pick<BlogPost, 'id' | 'category'>,
+  post: Pick<BlogPost, 'id' | 'category' | 'site'>,
   limit = 3
 ): Promise<BlogPostListItem[]> {
   try {
@@ -102,6 +117,7 @@ export async function getRelatedPosts(
       .from('posts')
       .select(listSelect)
       .eq('category', post.category)
+      .eq('site', post.site || 'se')
       .neq('id', post.id)
       .not('published_at', 'is', null)
       .lte('published_at', new Date().toISOString())
@@ -119,12 +135,15 @@ export async function getRelatedPosts(
   }
 }
 
-export async function getAllPublishedSlugs(): Promise<string[]> {
+export async function getAllPublishedSlugs(
+  site: BlogSite = 'se'
+): Promise<string[]> {
   try {
     const supabase = createPublicClient()
     const { data, error } = await supabase
       .from('posts')
       .select('slug')
+      .eq('site', site)
       .not('published_at', 'is', null)
       .lte('published_at', new Date().toISOString())
 

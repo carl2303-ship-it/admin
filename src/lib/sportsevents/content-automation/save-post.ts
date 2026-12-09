@@ -4,6 +4,7 @@ import { ensureBlogHtml } from '@/lib/sportsevents/blog-html'
 import {
   isBlogCategory,
   type BlogCategory,
+  type BlogSite,
 } from '@/lib/sportsevents/blog-shared'
 import { coverImageForDestination } from '@/lib/sportsevents/content-automation/covers'
 import type {
@@ -21,7 +22,8 @@ export type SavedPost = {
 
 async function uniqueSlug(
   client: Awaited<ReturnType<typeof createClient>>,
-  base: string
+  base: string,
+  site: BlogSite
 ): Promise<string> {
   let slug = base
   for (let i = 0; i < 8; i++) {
@@ -29,6 +31,7 @@ async function uniqueSlug(
       .from('posts')
       .select('id')
       .eq('slug', slug)
+      .eq('site', site)
       .maybeSingle()
     if (!data) return slug
     slug = `${base}-${i + 2}`
@@ -47,11 +50,14 @@ export async function saveGeneratedPost(opts: {
   article: GeneratedArticle
   destination: ContentDestination
   coverImageUrl?: string | null
+  /** Default camps → sportsevents.app (`se`). Produtos/loja → `padel1`. */
+  site?: BlogSite
 }): Promise<SavedPost> {
   const service = createServiceClient()
   const client = service || (await createClient())
+  const site: BlogSite = opts.site || 'se'
 
-  const slug = await uniqueSlug(client, opts.article.slug)
+  const slug = await uniqueSlug(client, opts.article.slug, site)
   const now = new Date().toISOString()
   const cover =
     opts.coverImageUrl || coverImageForDestination(opts.destination)
@@ -63,6 +69,7 @@ export async function saveGeneratedPost(opts: {
     content: ensureBlogHtml(opts.article.content),
     cover_image: cover,
     category: resolveCategory(opts.article),
+    site,
     meta_title: opts.article.meta_title,
     meta_description: opts.article.meta_description,
     author_name: 'SportsEvents Team',

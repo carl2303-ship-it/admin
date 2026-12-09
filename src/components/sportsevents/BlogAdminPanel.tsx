@@ -12,7 +12,14 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { BLOG_CATEGORIES, type BlogCategory } from '@/lib/sportsevents/blog-shared'
+import {
+  BLOG_CATEGORIES,
+  BLOG_SITES,
+  BLOG_SITE_LABELS,
+  blogPublicUrl,
+  type BlogCategory,
+  type BlogSite,
+} from '@/lib/sportsevents/blog-shared'
 import { ImageUploadField } from '@/components/sportsevents/ImageUploadField'
 import { ensureBlogHtml } from '@/lib/sportsevents/blog-html'
 import {
@@ -43,6 +50,7 @@ type AdminPost = {
   content: string
   cover_image: string | null
   category: BlogCategory
+  site: BlogSite
   meta_title: string | null
   meta_description: string | null
   published_at: string | null
@@ -57,6 +65,7 @@ type FormState = {
   content: string
   cover_image: string
   category: BlogCategory
+  site: BlogSite
   meta_title: string
   meta_description: string
   author_name: string
@@ -72,12 +81,17 @@ function emptyForm(): FormState {
     content: '',
     cover_image: '',
     category: 'Guides',
+    site: 'se',
     meta_title: '',
     meta_description: '',
     author_name: 'SportsEvents Editorial',
     published: false,
     social_caption: '',
   }
+}
+
+function normalizeSite(value: string | null | undefined): BlogSite {
+  return value === 'padel1' ? 'padel1' : 'se'
 }
 
 function postToForm(p: AdminPost, caption = ''): FormState {
@@ -88,6 +102,7 @@ function postToForm(p: AdminPost, caption = ''): FormState {
     content: p.content || '',
     cover_image: p.cover_image || '',
     category: p.category,
+    site: normalizeSite(p.site),
     meta_title: p.meta_title || '',
     meta_description: p.meta_description || '',
     author_name: p.author_name || 'SportsEvents Team',
@@ -113,6 +128,7 @@ export function BlogAdminPanel() {
   const [okMsg, setOkMsg] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm())
+  const [listFilter, setListFilter] = useState<'all' | BlogSite>('all')
   const [saving, setSaving] = useState(false)
   const [aiTopic, setAiTopic] = useState('')
   const [aiDestination, setAiDestination] = useState<
@@ -151,7 +167,12 @@ export function BlogAdminPanel() {
         setLoading(false)
         return
       }
-      setPosts(data.posts || [])
+      setPosts(
+        (data.posts || []).map((p: AdminPost) => ({
+          ...p,
+          site: normalizeSite(p.site),
+        }))
+      )
     } catch {
       setError('Erro de rede ao carregar o blog.')
     }
@@ -198,6 +219,7 @@ export function BlogAdminPanel() {
       content: form.content,
       cover_image: form.cover_image,
       category: form.category,
+      site: form.site,
       meta_title: form.meta_title,
       meta_description: form.meta_description,
       author_name: form.author_name,
@@ -277,6 +299,7 @@ export function BlogAdminPanel() {
         category: (BLOG_CATEGORIES.includes(data.category)
           ? data.category
           : 'Destinations') as BlogCategory,
+        site: 'se',
         meta_title: data.meta_title || '',
         meta_description: data.meta_description || '',
         author_name: 'SportsEvents Editorial',
@@ -349,7 +372,8 @@ export function BlogAdminPanel() {
           slogan: form.social_caption.trim() || slogan,
           extra: '',
           image_url: form.cover_image || '',
-          from: 'blog-se',
+          from: 'blogs',
+          site: form.site,
           at: Date.now(),
         })
       )
@@ -392,6 +416,7 @@ export function BlogAdminPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slug: form.slug.trim(),
+          site: form.site,
           platforms,
           caption: form.social_caption || undefined,
           destination: aiDestination,
@@ -433,11 +458,11 @@ export function BlogAdminPanel() {
         <div>
           <h2 className="text-sm font-black text-white flex items-center gap-2">
             <Newspaper className="w-4 h-4 text-cyan-400" />
-            Gestão do Blog (SEO)
+            Blogs
           </h2>
           <p className="mt-1 text-[11px] text-slate-500 max-w-xl">
-            Fluxo em dois passos: 1) Gerar rascunho IA no formulário · 2) Revê
-            texto + capa e publica no site. Instagram/Facebook são opcionais.
+            Publica em sportsevents.app ou padel1.app. Produtos/loja → tipicamente
+            padel1. IA → rever → publicar. Instagram/Facebook opcionais.
           </p>
         </div>
         <button
@@ -529,15 +554,40 @@ export function BlogAdminPanel() {
 
       <div className="grid lg:grid-cols-[280px_minmax(0,1fr)] gap-6">
         <aside className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3 max-h-[70vh] overflow-y-auto space-y-1">
+          <div className="px-1 pb-2">
+            <label className="block space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                Filtrar site
+              </span>
+              <select
+                className={inputCls}
+                value={listFilter}
+                onChange={(e) =>
+                  setListFilter(e.target.value as 'all' | BlogSite)
+                }
+              >
+                <option value="all">Todos</option>
+                {BLOG_SITES.map((s) => (
+                  <option key={s} value={s}>
+                    {BLOG_SITE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {loading && (
             <p className="text-[11px] text-slate-500 px-2 py-3">A carregar…</p>
           )}
-          {!loading && posts.length === 0 && (
-            <p className="text-[11px] text-slate-500 px-2 py-3">
-              Ainda sem artigos. Cria o primeiro.
-            </p>
-          )}
-          {posts.map((p) => (
+          {!loading &&
+            posts.filter((p) => listFilter === 'all' || p.site === listFilter)
+              .length === 0 && (
+              <p className="text-[11px] text-slate-500 px-2 py-3">
+                Ainda sem artigos. Cria o primeiro.
+              </p>
+            )}
+          {posts
+            .filter((p) => listFilter === 'all' || p.site === listFilter)
+            .map((p) => (
             <div
               key={p.id}
               className={`rounded-xl border px-3 py-2.5 ${
@@ -555,6 +605,13 @@ export function BlogAdminPanel() {
                   {p.title}
                 </div>
                 <div className="mt-1 flex flex-wrap gap-2 text-[10px] text-slate-500">
+                  <span
+                    className={
+                      p.site === 'padel1' ? 'text-rose-300' : 'text-cyan-300'
+                    }
+                  >
+                    {BLOG_SITE_LABELS[normalizeSite(p.site)]}
+                  </span>
                   <span>{p.category}</span>
                   <span
                     className={
@@ -567,13 +624,14 @@ export function BlogAdminPanel() {
               </button>
               <div className="mt-2 flex gap-2">
                 {p.published_at && (
-                  <Link
-                    href={`/blog/${p.slug}`}
+                  <a
+                    href={blogPublicUrl(normalizeSite(p.site), p.slug)}
                     target="_blank"
+                    rel="noreferrer"
                     className="inline-flex items-center gap-1 text-[10px] text-cyan-400 hover:underline"
                   >
                     Ver <ExternalLink className="w-3 h-3" />
-                  </Link>
+                  </a>
                 )}
                 <button
                   type="button"
@@ -625,6 +683,30 @@ export function BlogAdminPanel() {
                 }
                 placeholder="padel-camps-in-spain"
               />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                Publicar em *
+              </span>
+              <select
+                className={inputCls}
+                value={form.site}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    site: e.target.value as BlogSite,
+                  }))
+                }
+              >
+                {BLOG_SITES.map((s) => (
+                  <option key={s} value={s}>
+                    {BLOG_SITE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[10px] text-slate-500">
+                Produtos/loja → tipicamente padel1.app
+              </p>
             </label>
             <label className="block space-y-1">
               <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
@@ -766,7 +848,7 @@ export function BlogAdminPanel() {
               }
               className="rounded border-slate-600"
             />
-            Publicado no site (/blog)
+            Publicado em {BLOG_SITE_LABELS[form.site]}/blog
           </label>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-3">

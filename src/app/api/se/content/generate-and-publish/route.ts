@@ -13,7 +13,6 @@ import {
   INSTAGRAM_CAPTION_MAX,
   buildSocialCaption,
 } from '@/lib/sportsevents/content-automation/social-caption'
-import { siteOrigin } from '@/lib/sportsevents/content-automation/covers'
 import { resolveCoverForSocial } from '@/lib/sportsevents/content-automation/generate-cover'
 import {
   isContentDestination,
@@ -131,8 +130,7 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { status: 500 })
   }
 
-  const origin = siteOrigin()
-  const blogUrl = `${origin}/blog/${saved.slug}`
+  const blogUrl = `https://sportsevents.app/blog/${saved.slug}`
   result.blog_post_id = saved.id
   result.blog_post_url = blogUrl
   result.slug = saved.slug

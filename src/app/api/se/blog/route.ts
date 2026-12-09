@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/admin'
 import { requireSeStaff } from '@/lib/sportsevents/auth'
-import { BLOG_CATEGORIES, isBlogCategory } from '@/lib/sportsevents/blog-shared'
+import {
+  BLOG_CATEGORIES,
+  BLOG_SITES,
+  isBlogCategory,
+  isBlogSite,
+  type BlogSite,
+} from '@/lib/sportsevents/blog-shared'
 import { ensureBlogHtml } from '@/lib/sportsevents/blog-html'
 
 function slugify(input: string): string {
@@ -28,6 +34,12 @@ function sanitizeBody(body: Record<string, unknown>) {
     return { error: `Categoria inválida. Use: ${BLOG_CATEGORIES.join(', ')}` }
   }
 
+  const siteRaw = String(body.site || 'se').trim()
+  if (!isBlogSite(siteRaw)) {
+    return { error: `Site inválido. Use: ${BLOG_SITES.join(', ')}` }
+  }
+  const site: BlogSite = siteRaw
+
   const published = body.published === true || body.published === 'true'
   let published_at: string | null = null
   if (published) {
@@ -44,6 +56,7 @@ function sanitizeBody(body: Record<string, unknown>) {
     content: ensureBlogHtml(String(body.content || '').trim()),
     cover_image: String(body.cover_image || '').trim() || null,
     category,
+    site,
     meta_title: String(body.meta_title || '').trim() || null,
     meta_description: String(body.meta_description || '').trim() || null,
     author_name: String(body.author_name || 'SportsEvents Team').trim(),
@@ -52,17 +65,26 @@ function sanitizeBody(body: Record<string, unknown>) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireSeStaff()
   if (auth.error) {
     return NextResponse.json({ error: auth.error }, { status: auth.status })
   }
 
+  const { searchParams } = new URL(request.url)
+  const siteFilter = searchParams.get('site')
+
   const supabase = createServiceClient() || (await createClient())
-  const { data, error } = await supabase
+  let query = supabase
     .from('posts')
     .select('*')
     .order('updated_at', { ascending: false })
+
+  if (siteFilter && isBlogSite(siteFilter)) {
+    query = query.eq('site', siteFilter)
+  }
+
+  const { data, error } = await query
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
@@ -71,6 +93,7 @@ export async function GET() {
   return NextResponse.json({
     posts: data || [],
     categories: BLOG_CATEGORIES,
+    sites: BLOG_SITES,
   })
 }
 
@@ -95,7 +118,9 @@ export async function POST(request: Request) {
 
   if (error) {
     const msg =
-      error.code === '23505' ? 'Já existe um post com este slug.' : error.message
+      error.code === '23505'
+        ? 'Já existe um post com este slug neste site.'
+        : error.message
     return NextResponse.json({ error: msg }, { status: 400 })
   }
 

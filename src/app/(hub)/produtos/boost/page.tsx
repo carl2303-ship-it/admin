@@ -34,7 +34,7 @@ const LINKS = [
   },
   {
     href: '/conteudo/blog-se',
-    label: 'Blog (SportsEvents)',
+    label: 'Blogs',
     key: 'blog' as const,
     icon: BookOpen,
   },
