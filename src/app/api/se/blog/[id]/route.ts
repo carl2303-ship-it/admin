@@ -5,6 +5,7 @@ import { requireSeStaff } from '@/lib/sportsevents/auth'
 import {
   BLOG_CATEGORIES,
   BLOG_SITES,
+  BLOG_SITE_LABELS,
   isBlogCategory,
   isBlogSite,
   type BlogSite,
@@ -81,6 +82,36 @@ export async function PUT(request: Request, context: Ctx) {
   }
 
   const supabase = createServiceClient() || (await createClient())
+
+  // UNIQUE(site, slug): ao mudar o destino, bloquear se o slug já existir lá.
+  const { data: conflict, error: conflictErr } = await supabase
+    .from('posts')
+    .select('id, title, site')
+    .eq('site', payload.site)
+    .eq('slug', payload.slug)
+    .neq('id', id)
+    .maybeSingle()
+
+  if (conflictErr) {
+    const hint =
+      conflictErr.message?.includes('site') || conflictErr.code === '42703'
+        ? ' Coluna posts.site em falta — corre a migration SQL no Supabase SE.'
+        : ''
+    return NextResponse.json(
+      { error: `${conflictErr.message}${hint}` },
+      { status: 500 }
+    )
+  }
+
+  if (conflict) {
+    return NextResponse.json(
+      {
+        error: `Já existe um artigo com o slug «${payload.slug}» em ${BLOG_SITE_LABELS[payload.site]}. Escolhe outro slug (ou edita/apaga o artigo no destino) antes de mudar «Publicar em».`,
+      },
+      { status: 400 }
+    )
+  }
+
   const { data, error } = await supabase
     .from('posts')
     .update(payload)
@@ -91,8 +122,10 @@ export async function PUT(request: Request, context: Ctx) {
   if (error) {
     const msg =
       error.code === '23505'
-        ? 'Já existe um post com este slug neste site.'
-        : error.message
+        ? `Já existe um artigo com este slug em ${BLOG_SITE_LABELS[payload.site]}. Escolhe outro slug antes de mudar o destino.`
+        : error.message?.includes('site') || error.code === '42703'
+          ? `${error.message} Coluna posts.site em falta — corre a migration SQL no Supabase SE.`
+          : error.message
     return NextResponse.json({ error: msg }, { status: 400 })
   }
 

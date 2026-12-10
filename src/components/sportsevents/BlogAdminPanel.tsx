@@ -155,6 +155,8 @@ export function BlogAdminPanel() {
   } | null>(null)
   const [socialBusy, setSocialBusy] = useState(false)
   const [captionBusy, setCaptionBusy] = useState(false)
+  /** Site original ao abrir o editor — para avisar que mudar «Publicar em» move o artigo. */
+  const [originalSite, setOriginalSite] = useState<BlogSite | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -194,13 +196,16 @@ export function BlogAdminPanel() {
 
   function startCreate() {
     setEditingId(null)
+    setOriginalSite(null)
     setForm(emptyForm())
     setOkMsg(null)
     setError(null)
   }
 
   function startEdit(p: AdminPost) {
+    const site = normalizeSite(p.site)
     setEditingId(p.id)
+    setOriginalSite(site)
     setForm(postToForm(p, form.social_caption))
     setOkMsg(null)
     setError(null)
@@ -241,8 +246,20 @@ export function BlogAdminPanel() {
         setSaving(false)
         return
       }
-      setOkMsg(editingId ? 'Artigo atualizado.' : 'Artigo criado.')
+      const savedSite = normalizeSite(data.post.site)
+      const moved =
+        Boolean(editingId) &&
+        originalSite != null &&
+        originalSite !== savedSite
+      setOkMsg(
+        moved
+          ? `Artigo movido para ${BLOG_SITE_LABELS[savedSite]} (saiu de ${BLOG_SITE_LABELS[originalSite]}).`
+          : editingId
+            ? 'Artigo atualizado.'
+            : 'Artigo criado.'
+      )
       setEditingId(data.post.id)
+      setOriginalSite(savedSite)
       setForm(postToForm(data.post, form.social_caption))
       await load()
     } catch {
@@ -290,6 +307,7 @@ export function BlogAdminPanel() {
       }
 
       setEditingId(null)
+      setOriginalSite(null)
       setForm({
         title: data.title || '',
         slug: data.slug || slugify(data.title || ''),
@@ -461,8 +479,10 @@ export function BlogAdminPanel() {
             Blogs
           </h2>
           <p className="mt-1 text-[11px] text-slate-500 max-w-xl">
-            Publica em sportsevents.app ou padel1.app. Produtos/loja → tipicamente
-            padel1. IA → rever → publicar. Instagram/Facebook opcionais.
+            Cada artigo vive num só blog: sportsevents.app ou padel1.app.
+            Produtos/loja → tipicamente padel1. Para mudar de blog, altera
+            «Publicar em» e guarda (move o artigo). IA → rever → publicar.
+            Instagram/Facebook opcionais.
           </p>
         </div>
         <button
@@ -705,7 +725,13 @@ export function BlogAdminPanel() {
                 ))}
               </select>
               <p className="text-[10px] text-slate-500">
-                Produtos/loja → tipicamente padel1.app
+                Produtos/loja → tipicamente padel1.app. Um artigo = um blog.
+                {editingId && originalSite && form.site !== originalSite ? (
+                  <span className="block mt-1 text-amber-300">
+                    Ao guardar, o artigo sai de {BLOG_SITE_LABELS[originalSite]}{' '}
+                    e passa só para {BLOG_SITE_LABELS[form.site]}.
+                  </span>
+                ) : null}
               </p>
             </label>
             <label className="block space-y-1">
@@ -932,9 +958,11 @@ export function BlogAdminPanel() {
               <Save className="w-3.5 h-3.5" />
               {saving
                 ? 'A guardar…'
-                : editingId
-                  ? 'Guardar alterações'
-                  : 'Criar artigo'}
+                : editingId && originalSite && form.site !== originalSite
+                  ? `Mover para ${BLOG_SITE_LABELS[form.site]}`
+                  : editingId
+                    ? 'Guardar alterações'
+                    : 'Criar artigo'}
             </button>
             {editingId && form.slug && (
               <button
