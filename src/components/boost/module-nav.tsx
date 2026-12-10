@@ -11,6 +11,7 @@ const TABS: { href: string; label: string; exact?: boolean }[] = [
   { href: '/produtos/boost/categorias', label: 'Categorias' },
   { href: '/produtos/boost/marcas', label: 'Marcas' },
   { href: '/produtos/boost/descontos', label: 'Descontos' },
+  { href: '/produtos/boost/promos-qr', label: 'Promo QR' },
   { href: '/produtos/boost/ebook-leads', label: 'Leads Ebook' },
   { href: '/produtos/boost/ebook-compras', label: 'Compras Ebook' },
   { href: '/produtos/boost/funis', label: 'Funis Ebook' },

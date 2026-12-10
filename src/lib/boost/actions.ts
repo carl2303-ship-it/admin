@@ -55,3 +55,5 @@ export {
   removeProductFromPadel1Marketplace,
 } from './actions-marketplace'
 export type { MarketplaceListingState } from './actions-marketplace'
+
+export { createStorePromo, listStorePromos } from './actions-store-promo'
