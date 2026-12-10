@@ -12,6 +12,12 @@
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 
+# Body size: Netlify Functions buffered request/response ≈ 6 MB (hard cap AWS
+# Lambda; não sobe em netlify.toml). Blog PUT com imagens data:image base64
+# rebenta esse teto → 413. Mitigação no Hub: extrair base64 → Storage
+# (/api/se/media/upload) no browser antes de gravar; next.config sobe o buffer
+# do proxy Next para 25mb (não contorna o teto Netlify).
+
 # PWA service worker — sem cache agressivo
 [[headers]]
   for = "/sw.js"

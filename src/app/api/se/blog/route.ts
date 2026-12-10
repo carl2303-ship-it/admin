@@ -10,6 +10,10 @@ import {
   type BlogSite,
 } from '@/lib/sportsevents/blog-shared'
 import { ensureBlogHtml } from '@/lib/sportsevents/blog-html'
+import { materializeInlineImagesInPost } from '@/lib/sportsevents/blog-inline-images-server'
+
+export const runtime = 'nodejs'
+export const maxDuration = 60
 
 function slugify(input: string): string {
   return input
@@ -110,9 +114,27 @@ export async function POST(request: Request) {
   }
 
   const supabase = createServiceClient() || (await createClient())
+
+  let toSave = payload
+  try {
+    const materialized = await materializeInlineImagesInPost(supabase, {
+      content: payload.content,
+      cover_image: payload.cover_image,
+      slug: payload.slug,
+    })
+    toSave = {
+      ...payload,
+      content: materialized.content,
+      cover_image: materialized.cover_image,
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Erro ao extrair imagens inline'
+    return NextResponse.json({ error: msg }, { status: 400 })
+  }
+
   const { data, error } = await supabase
     .from('posts')
-    .insert(payload)
+    .insert(toSave)
     .select('*')
     .single()
 

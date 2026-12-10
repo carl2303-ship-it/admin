@@ -23,6 +23,13 @@ import {
 import { ImageUploadField } from '@/components/sportsevents/ImageUploadField'
 import { ensureBlogHtml } from '@/lib/sportsevents/blog-html'
 import {
+  countInlineDataImages,
+  dataUrlToFile,
+  hasInlineDataImages,
+  replaceInlineDataImages,
+  uploadInlineImageViaMediaApi,
+} from '@/lib/sportsevents/blog-inline-images'
+import {
   HUB_BRANDS,
   type HubBrand,
 } from '@/lib/sportsevents/hub-brands'
@@ -217,21 +224,72 @@ export function BlogAdminPanel() {
     setError(null)
     setOkMsg(null)
 
-    const payload = {
-      title: form.title,
-      slug: form.slug.trim() || slugify(form.title),
-      excerpt: form.excerpt,
-      content: form.content,
-      cover_image: form.cover_image,
-      category: form.category,
-      site: form.site,
-      meta_title: form.meta_title,
-      meta_description: form.meta_description,
-      author_name: form.author_name,
-      published: form.published,
-    }
+    const slug = form.slug.trim() || slugify(form.title)
+    let content = form.content
+    let cover_image = form.cover_image
+    let inlineNote = ''
 
     try {
+      // Crítico para Netlify 413 (~6 MB): tirar data:image do body antes do PUT.
+      const inlineCount =
+        countInlineDataImages(content) +
+        (hasInlineDataImages(cover_image) ? 1 : 0)
+      if (inlineCount > 0) {
+        setOkMsg(
+          `A enviar ${inlineCount} imagem(ns) inline para o Storage…`
+        )
+        const rewritten = await replaceInlineDataImages(
+          content,
+          async (img) =>
+            uploadInlineImageViaMediaApi({
+              ...img,
+              slug,
+            })
+        )
+        content = rewritten.html
+
+        if (cover_image.startsWith('data:image/')) {
+          const file = dataUrlToFile(cover_image, `cover-${slug}`)
+          if (file) {
+            const body = new FormData()
+            body.append('file', file)
+            body.append('kind', 'blog')
+            body.append('slug', slug)
+            const up = await fetch('/api/se/media/upload', {
+              method: 'POST',
+              body,
+            })
+            const upData = await up.json()
+            if (!up.ok || !upData.url) {
+              throw new Error(
+                upData.error || 'Falha no upload da capa (base64).'
+              )
+            }
+            cover_image = String(upData.url)
+          }
+        }
+
+        inlineNote =
+          rewritten.replaced > 0
+            ? ` ${rewritten.replaced} imagem(ns) inline → Storage.`
+            : ''
+        setForm((f) => ({ ...f, content, cover_image }))
+      }
+
+      const payload = {
+        title: form.title,
+        slug,
+        excerpt: form.excerpt,
+        content,
+        cover_image,
+        category: form.category,
+        site: form.site,
+        meta_title: form.meta_title,
+        meta_description: form.meta_description,
+        author_name: form.author_name,
+        published: form.published,
+      }
+
       const res = await fetch(
         editingId ? `/api/se/blog/${editingId}` : '/api/se/blog',
         {
@@ -240,30 +298,48 @@ export function BlogAdminPanel() {
           body: JSON.stringify(payload),
         }
       )
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error || 'Erro ao guardar')
+
+      if (res.status === 413) {
+        setError(
+          'Pedido demasiado grande (413). Tira imagens coladas em base64 do conteúdo — usa «Carregar imagem» na capa; o Hub já tenta enviar inline para o Storage automaticamente. Se persistir, reduz imagens no artigo.'
+        )
         setSaving(false)
         return
       }
-      const savedSite = normalizeSite(data.post.site)
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(
+          (data as { error?: string }).error ||
+            `Erro ao guardar (${res.status})`
+        )
+        setSaving(false)
+        return
+      }
+      const savedSite = normalizeSite(
+        (data as { post: AdminPost }).post.site
+      )
       const moved =
         Boolean(editingId) &&
         originalSite != null &&
         originalSite !== savedSite
       setOkMsg(
-        moved
+        (moved
           ? `Artigo movido para ${BLOG_SITE_LABELS[savedSite]} (saiu de ${BLOG_SITE_LABELS[originalSite]}).`
           : editingId
             ? 'Artigo atualizado.'
-            : 'Artigo criado.'
+            : 'Artigo criado.') + inlineNote
       )
-      setEditingId(data.post.id)
+      setEditingId((data as { post: AdminPost }).post.id)
       setOriginalSite(savedSite)
-      setForm(postToForm(data.post, form.social_caption))
+      setForm(
+        postToForm((data as { post: AdminPost }).post, form.social_caption)
+      )
       await load()
-    } catch {
-      setError('Erro de rede ao guardar.')
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Erro de rede ao guardar.'
+      )
     }
     setSaving(false)
   }
