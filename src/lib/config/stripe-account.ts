@@ -129,9 +129,6 @@ export async function getStripeAccountHealth(): Promise<StripeAccountHealth> {
     } else if (!padel1.pk || !padel1.sk) {
       state = 'problem'
       detail = 'Chaves Stripe em falta no Padel1'
-    } else if (!padel1.wh) {
-      state = 'problem'
-      detail = 'Webhook Padel1 em falta'
     } else if (!sePk || !seSk) {
       state = 'unknown'
       detail = 'Sem chaves SportsEvents para comparar'
@@ -143,6 +140,13 @@ export async function getStripeAccountHealth(): Promise<StripeAccountHealth> {
           ? `Padel1 usa outra conta Stripe (${acc.accountId}) — tem de ser SportsEvents`
           : 'Chaves diferentes das de SportsEvents — volta a guardar abaixo'
     }
+    if (
+      state === 'ok' &&
+      !('error' in padel1) &&
+      !padel1.wh
+    ) {
+      detail += ' · webhook Padel1 opcional (não definido)'
+    }
     destinations.push({ id: 'padel1', label: 'Padel1', state, detail })
   }
 
@@ -151,7 +155,10 @@ export async function getStripeAccountHealth(): Promise<StripeAccountHealth> {
     let state: DestinationState = 'unknown'
     let detail = 'Não verificável aqui (falta token Supabase no admin)'
     if (edge.configured) {
-      if (!edge.ok) {
+      if (!edge.ok && edge.unauthorized) {
+        state = 'problem'
+        detail = 'Token Supabase inválido (SUPABASE_ACCESS_TOKEN)'
+      } else if (!edge.ok) {
         state = 'unknown'
         detail = `Não foi possível ler o checkout da loja${edge.error ? ` (${edge.error})` : ''}`
       } else if (!edge.stripeSecretPresent) {

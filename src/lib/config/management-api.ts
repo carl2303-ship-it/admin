@@ -34,6 +34,7 @@ export type StoreEdgeStatus =
       ok: boolean
       stripeSecretPresent: boolean
       stripeWebhookPresent: boolean
+      unauthorized?: boolean
       error?: string
     }
 
@@ -56,6 +57,7 @@ export async function getStoreEdgeStatus(): Promise<StoreEdgeStatus> {
         ok: false,
         stripeSecretPresent: false,
         stripeWebhookPresent: false,
+        unauthorized: res.status === 401 || res.status === 403,
         error: `HTTP ${res.status}`,
       }
     }

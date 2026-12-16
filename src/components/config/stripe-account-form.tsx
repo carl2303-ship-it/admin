@@ -83,7 +83,7 @@ export function StripeAccountForm() {
             placeholder="whsec_…"
           />
           <Field
-            label="Webhook Padel1 (whsec_…)"
+            label="Webhook Padel1 (whsec_…) — opcional"
             name="webhook_padel1"
             placeholder="whsec_…"
           />
