@@ -107,6 +107,96 @@ export async function saveSaasLicense(
   }
 }
 
+const SAAS_STATUSES = ['active', 'suspended', 'cancelled', 'expired']
+
+/** Edição completa de uma licença/organizador já criada (sem re-provisionar Tour). */
+export async function updateSaasOrganization(
+  formData: FormData
+): Promise<ActionResult> {
+  const g = await guardSaasWrite()
+  if (!g.ok) return g
+
+  const id = String(formData.get('id') || '').trim()
+  if (!id) return { ok: false, error: 'ID da licença em falta' }
+
+  const name = String(formData.get('name') || '').trim()
+  const slug = slugify(String(formData.get('slug') || '').trim() || name)
+  if (!name || !slug) return { ok: false, error: 'Nome e slug obrigatórios' }
+
+  const ownerEmail =
+    String(formData.get('owner_email') || '').trim().toLowerCase() || null
+  if (ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
+    return { ok: false, error: 'Email do owner inválido' }
+  }
+
+  const planType = String(formData.get('plan_type') || 'gold')
+  if (!(planType in PLAN_MAX_TOURNAMENTS)) {
+    return { ok: false, error: 'Plano inválido' }
+  }
+  const status = String(formData.get('status') || 'active')
+  if (!SAAS_STATUSES.includes(status)) {
+    return { ok: false, error: 'Estado inválido' }
+  }
+
+  const maxRaw = parseInt(String(formData.get('max_tournaments') || ''), 10)
+  const contractStart = String(formData.get('contract_start') || '').trim()
+  const contractExpires = String(
+    formData.get('subscription_expires_at') || ''
+  ).trim()
+  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
+  if (
+    (contractStart && !isDate(contractStart)) ||
+    (contractExpires && !isDate(contractExpires))
+  ) {
+    return { ok: false, error: 'Datas inválidas' }
+  }
+
+  const payload = {
+    name,
+    slug,
+    owner_email: ownerEmail,
+    plan_type: planType,
+    status,
+    language: String(formData.get('language') || '').trim() || 'es',
+    currency: String(formData.get('currency') || '').trim() || 'EUR',
+    max_tournaments:
+      Number.isFinite(maxRaw) && maxRaw > 0
+        ? maxRaw
+        : PLAN_MAX_TOURNAMENTS[planType],
+    primary_color: String(formData.get('primary_color') || '').trim() || null,
+    accent_color: String(formData.get('accent_color') || '').trim() || null,
+    contract_start: contractStart
+      ? new Date(`${contractStart}T00:00:00Z`).toISOString()
+      : null,
+    subscription_expires_at: contractExpires
+      ? new Date(`${contractExpires}T23:59:59Z`).toISOString()
+      : null,
+  }
+
+  try {
+    const client = requireBoostClient()
+    const { data, error } = await client
+      .from('organizations')
+      .update(payload)
+      .eq('id', id)
+      .eq('source', 'boost')
+      .select('id')
+    if (error) {
+      if (error.code === '23505') {
+        return { ok: false, error: `O slug "${slug}" já está em uso.` }
+      }
+      return { ok: false, error: error.message }
+    }
+    if (!data?.length) {
+      return { ok: false, error: 'Licença não encontrada (source=boost).' }
+    }
+    revalidateSaas()
+    return { ok: true, message: 'Licença actualizada' }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Erro' }
+  }
+}
+
 export async function toggleSaasStatus(id: string): Promise<ActionResult> {
   const g = await guardSaasWrite()
   if (!g.ok) return g

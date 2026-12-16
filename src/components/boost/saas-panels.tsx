@@ -6,6 +6,7 @@ import {
   generateSaasPaymentLink,
   saveSaasLicense,
   sendSaasPaymentLinkEmail,
+  updateSaasOrganization,
   updateSaasPlan,
 } from '@/lib/boost/actions'
 import type { BoostOrganization } from '@/lib/boost/types'
@@ -160,6 +161,156 @@ function PlanPeriodDates({ org }: { org: BoostOrganization }) {
   )
 }
 
+function isoDay(iso: string | null | undefined): string {
+  return iso ? iso.slice(0, 10) : ''
+}
+
+function SaasEditForm({
+  org,
+  onDone,
+}: {
+  org: BoostOrganization
+  onDone: () => void
+}) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const label = 'text-xs font-bold uppercase text-slate-400'
+
+  return (
+    <form
+      className="space-y-3 rounded-xl border border-cyan-500/30 bg-slate-900 p-3"
+      action={(fd) => {
+        start(async () => {
+          setError(null)
+          const result = await updateSaasOrganization(fd)
+          if (!result.ok) {
+            setError(result.error)
+            return
+          }
+          router.refresh()
+          onDone()
+        })
+      }}
+    >
+      <input type="hidden" name="id" value={org.id} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block space-y-1">
+          <span className={label}>Nome</span>
+          <input name="name" required defaultValue={org.name} className={fieldClass} />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Slug</span>
+          <input name="slug" required defaultValue={org.slug} className={fieldClass} />
+        </label>
+        <label className="block space-y-1 sm:col-span-2">
+          <span className={label}>Owner email</span>
+          <input
+            name="owner_email"
+            type="email"
+            defaultValue={org.owner_email || ''}
+            className={fieldClass}
+          />
+          {org.tour_user_id ? (
+            <span className="block text-[11px] text-amber-300">
+              Altera só o email da licença (credenciais/pagamentos). O login
+              Tour já criado não muda.
+            </span>
+          ) : null}
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Plano</span>
+          <select name="plan_type" defaultValue={org.plan_type} className={fieldClass}>
+            {Object.entries(PLAN_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Estado</span>
+          <select name="status" defaultValue={org.status} className={fieldClass}>
+            {['active', 'suspended', 'cancelled', 'expired'].map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Max torneios</span>
+          <input
+            name="max_tournaments"
+            type="number"
+            min={1}
+            defaultValue={org.max_tournaments ?? PLAN_MAX_TOURNAMENTS[org.plan_type] ?? 15}
+            className={fieldClass}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Moeda</span>
+          <input name="currency" defaultValue={org.currency || 'EUR'} className={fieldClass} />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Idioma</span>
+          <input name="language" defaultValue={org.language || 'es'} className={fieldClass} />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Início</span>
+          <input
+            name="contract_start"
+            type="date"
+            defaultValue={isoDay(org.contract_start)}
+            className={fieldClass}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Expira</span>
+          <input
+            name="subscription_expires_at"
+            type="date"
+            defaultValue={isoDay(org.subscription_expires_at)}
+            className={fieldClass}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Cor primária</span>
+          <input
+            name="primary_color"
+            defaultValue={org.primary_color || ''}
+            placeholder="#0EA5E9"
+            className={fieldClass}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className={label}>Cor de destaque</span>
+          <input
+            name="accent_color"
+            defaultValue={org.accent_color || ''}
+            placeholder="#F97316"
+            className={fieldClass}
+          />
+        </label>
+      </div>
+      {error && <p className="text-sm text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={pending} className={btnPrimary}>
+          {pending ? 'A guardar…' : 'Guardar alterações'}
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={onDone}
+          className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800"
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function SaasOrgCard({
   org,
   canWrite,
@@ -170,6 +321,7 @@ export function SaasOrgCard({
   const router = useRouter()
   const [payUrl, setPayUrl] = useState<string | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
   const [pending, start] = useTransition()
   const expired = isSaasExpired(org)
 
@@ -246,6 +398,10 @@ export function SaasOrgCard({
 
         <PlanPeriodDates org={org} />
 
+        {canWrite && editing && (
+          <SaasEditForm org={org} onDone={() => setEditing(false)} />
+        )}
+
         {canWrite && (
           <>
             <label className="block text-xs">
@@ -269,6 +425,13 @@ export function SaasOrgCard({
               </select>
             </label>
             <div className="mt-auto flex flex-wrap gap-2 border-t border-slate-800 pt-3">
+              <button
+                type="button"
+                onClick={() => setEditing((v) => !v)}
+                className="inline-flex items-center rounded-lg border border-yellow-400/40 bg-yellow-400/10 px-3 py-1.5 text-xs font-bold text-yellow-300 hover:bg-yellow-400/20"
+              >
+                {editing ? 'Fechar edição' : 'Editar'}
+              </button>
               <ActionButton
                 label={org.status === 'active' ? 'Suspender' : 'Ativar'}
                 action={() => toggleSaasStatus(org.id)}

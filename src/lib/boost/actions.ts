@@ -23,6 +23,7 @@ export {
 
 export {
   saveSaasLicense,
+  updateSaasOrganization,
   toggleSaasStatus,
   updateSaasPlan,
   deleteSaasLicense,
