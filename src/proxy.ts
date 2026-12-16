@@ -67,6 +67,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/sw.js' ||
+    pathname.startsWith('/api/cron/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/brand/') ||
     pathname.startsWith('/pwa-icon/')

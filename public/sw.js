@@ -1,5 +1,5 @@
 /* PADEL HUB — service worker (installable PWA) */
-const CACHE = 'padel-hub-v2-20261105'
+const CACHE = 'padel-hub-v3-20261216'
 const ICON_V = '20261105'
 const PRECACHE = [
   `/brand/icon-192.png?v=${ICON_V}`,
@@ -78,4 +78,41 @@ self.addEventListener('fetch', (event) => {
       })
     )
   }
+})
+
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch (e) {
+    data = { title: 'PADEL HUB', body: event.data ? event.data.text() : '' }
+  }
+  const title = data.title || 'PADEL HUB'
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/brand/icon-192.png?v=' + ICON_V,
+      badge: '/brand/icon-192.png?v=' + ICON_V,
+      tag: data.tag || undefined,
+      data: { url: data.url || '/produtos/boost/pedidos' },
+    })
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const target = new URL(
+    (event.notification.data && event.notification.data.url) || '/dashboard',
+    self.location.origin
+  ).href
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.startsWith(self.location.origin) && 'focus' in c) {
+          return c.focus().then((w) => ('navigate' in w ? w.navigate(target) : w))
+        }
+      }
+      return self.clients.openWindow(target)
+    })
+  )
 })

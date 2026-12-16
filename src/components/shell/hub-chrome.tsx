@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { Menu } from 'lucide-react'
 import { Sidebar } from '@/components/shell/sidebar'
+import { PushToggle } from '@/components/pwa/push-toggle'
 import type { HubRole } from '@/lib/auth/roles'
 import { cn } from '@/lib/utils'
 
@@ -92,6 +93,7 @@ export function HubChrome({ staffName, staffEmail, role, children }: Props) {
                 {role === 'bootstrap' ? 'Bootstrap' : role}
               </p>
             </div>
+            <PushToggle compact />
           </div>
         </header>
         {/* Full-bleed: só a barra HQ à esquerda; sem encuadrar o conteúdo */}

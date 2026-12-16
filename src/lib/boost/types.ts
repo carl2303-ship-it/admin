@@ -38,6 +38,18 @@ export type BoostOrder = {
   created_at: string
   shipping_address: string | null
   notes: string | null
+  order_number?: string | null
+  customer_phone?: string | null
+  customer_nif?: string | null
+  postal_code?: string | null
+  city?: string | null
+  country?: string | null
+  shipping_method?: string | null
+  shipping_cost?: number | null
+  subtotal?: number | null
+  payment_method?: string | null
+  stripe_session_id?: string | null
+  items?: unknown
 }
 
 export type BoostOrderItem = {
