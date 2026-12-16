@@ -11,7 +11,6 @@ import type {
   Padel1PlatformPayment,
   Padel1PlatformPlan,
   Padel1PlayerTransaction,
-  Padel1StripeConfigStatus,
   Padel1SuperAdmin,
 } from './types'
 import { TXN_TYPE_LABELS } from './types'

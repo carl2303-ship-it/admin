@@ -150,15 +150,6 @@ export type Padel1PlatformPlan = {
   created_at: string
 }
 
-export type Padel1StripeConfigStatus = {
-  id: string
-  hasPublishable: boolean
-  hasSecret: boolean
-  hasWebhook: boolean
-  publishablePreview: string | null
-  updated_at: string | null
-}
-
 export type Padel1DashboardKpis = {
   players: number
   activeClubs: number

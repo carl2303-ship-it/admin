@@ -27,7 +27,6 @@ export {
   injectPlayerTransaction,
   addSuperAdmin,
   removeSuperAdmin,
-  saveStripeConfig,
   savePlatformPlan,
   togglePlatformPlan,
   deletePlatformPlan,

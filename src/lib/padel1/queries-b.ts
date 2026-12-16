@@ -11,7 +11,6 @@ import type {
   Padel1PlatformPayment,
   Padel1PlatformPlan,
   Padel1PlayerTransaction,
-  Padel1StripeConfigStatus,
   Padel1SuperAdmin,
 } from './types'
 import { TXN_TYPE_LABELS } from './types'
@@ -303,47 +302,19 @@ export async function listCombinedUsers(): Promise<
 }
 
 export async function getSettings(): Promise<
-  QueryResult<{
-    stripe: Padel1StripeConfigStatus | null
-    plans: Padel1PlatformPlan[]
-  }>
+  QueryResult<{ plans: Padel1PlatformPlan[] }>
 > {
   try {
     const client = requirePadel1Client()
-    const [configRes, plansRes] = await Promise.all([
-      client.from('platform_stripe_config').select('*').limit(1).maybeSingle(),
-      client
-        .from('platform_plans')
-        .select('*')
-        .order('target_type')
-        .order('price_monthly', { ascending: true }),
-    ])
-    if (configRes.error) return { ok: false, error: configRes.error.message }
+    const plansRes = await client
+      .from('platform_plans')
+      .select('*')
+      .order('target_type')
+      .order('price_monthly', { ascending: true })
     if (plansRes.error) return { ok: false, error: plansRes.error.message }
-
-    let stripe: Padel1StripeConfigStatus | null = null
-    if (configRes.data) {
-      const pk = (configRes.data.stripe_publishable_key as string) || ''
-      const sk = (configRes.data.stripe_secret_key as string) || ''
-      const wh = (configRes.data.webhook_secret as string) || ''
-      stripe = {
-        id: configRes.data.id as string,
-        hasPublishable: Boolean(pk.trim()),
-        hasSecret: Boolean(sk.trim()),
-        hasWebhook: Boolean(wh.trim()),
-        publishablePreview: pk
-          ? `${pk.slice(0, 8)}…${pk.slice(-4)}`
-          : null,
-        updated_at: (configRes.data.updated_at as string) || null,
-      }
-    }
-
     return {
       ok: true,
-      data: {
-        stripe,
-        plans: (plansRes.data || []) as Padel1PlatformPlan[],
-      },
+      data: { plans: (plansRes.data || []) as Padel1PlatformPlan[] },
     }
   } catch (e) {
     return wrapError(e)

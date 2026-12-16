@@ -5,13 +5,9 @@ import { useRouter } from 'next/navigation'
 import {
   deletePlatformPlan,
   savePlatformPlan,
-  saveStripeConfig,
   togglePlatformPlan,
 } from '@/lib/padel1/actions'
-import type {
-  Padel1PlatformPlan,
-  Padel1StripeConfigStatus,
-} from '@/lib/padel1/types'
+import type { Padel1PlatformPlan } from '@/lib/padel1/types'
 import {
   btnDanger,
   btnGhost,
@@ -25,20 +21,14 @@ import {
 } from './ui'
 
 export function SettingsPanel({
-  stripe,
   plans,
   canWrite,
 }: {
-  stripe: Padel1StripeConfigStatus | null
   plans: Padel1PlatformPlan[]
   canWrite: boolean
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [tab, setTab] = useState<'stripe' | 'plans'>('stripe')
-  const [pk, setPk] = useState('')
-  const [sk, setSk] = useState('')
-  const [wh, setWh] = useState('')
   const [planForm, setPlanForm] = useState({
     id: '' as string | undefined,
     name: '',
@@ -52,110 +42,7 @@ export function SettingsPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={tab === 'stripe' ? btnPrimary : btnGhost}
-          onClick={() => setTab('stripe')}
-        >
-          Stripe plataforma
-        </button>
-        <button
-          type="button"
-          className={tab === 'plans' ? btnPrimary : btnGhost}
-          onClick={() => setTab('plans')}
-        >
-          Planos
-        </button>
-      </div>
-
-      {tab === 'stripe' && (
-        <Panel className="space-y-3 p-4">
-          <p className="text-sm text-slate-400">
-            Chaves Stripe da plataforma Padel1. Só presença (OK / em falta) —
-            cola valores novos se precisares de mudar de conta ou rodar chaves.
-          </p>
-          <div className="flex flex-wrap gap-3 text-xs">
-            <StatusPill
-              active={Boolean(stripe?.hasPublishable)}
-              activeLabel="PK ligado"
-              inactiveLabel="PK em falta"
-            />
-            <StatusPill
-              active={Boolean(stripe?.hasSecret)}
-              activeLabel="SK ligado"
-              inactiveLabel="SK em falta"
-            />
-            <StatusPill
-              active={Boolean(stripe?.hasWebhook)}
-              activeLabel="Webhook ligado"
-              inactiveLabel="Webhook em falta"
-            />
-            {stripe?.publishablePreview && (
-              <span className="text-slate-400">
-                PK: {stripe.publishablePreview}
-              </span>
-            )}
-            {stripe?.updated_at && (
-              <span className="text-slate-400">
-                Actualizado{' '}
-                {new Date(stripe.updated_at).toLocaleString('pt-PT')}
-              </span>
-            )}
-          </div>
-          {canWrite && (
-            <div className="space-y-2">
-              <input
-                className={fieldClass}
-                placeholder="Chave pública (pk_…)"
-                value={pk}
-                onChange={(e) => setPk(e.target.value)}
-              />
-              <input
-                className={fieldClass}
-                type="password"
-                placeholder="Chave secreta (sk_…)"
-                value={sk}
-                onChange={(e) => setSk(e.target.value)}
-              />
-              <input
-                className={fieldClass}
-                type="password"
-                placeholder="Webhook (whsec_…) — opcional"
-                value={wh}
-                onChange={(e) => setWh(e.target.value)}
-              />
-              <button
-                type="button"
-                className={btnPrimary}
-                disabled={pending}
-                onClick={() =>
-                  start(async () => {
-                    const r = await saveStripeConfig({
-                      publishableKey: pk,
-                      secretKey: sk,
-                      webhookSecret: wh,
-                    })
-                    if (!r.ok) window.alert(r.error)
-                    else {
-                      setPk('')
-                      setSk('')
-                      setWh('')
-                      window.alert(r.message || 'Guardado')
-                      router.refresh()
-                    }
-                  })
-                }
-              >
-                Guardar Stripe
-              </button>
-            </div>
-          )}
-        </Panel>
-      )}
-
-      {tab === 'plans' && (
-        <div className="space-y-3">
+      <div className="space-y-3">
           {canWrite && (
             <button
               type="button"
@@ -332,8 +219,7 @@ export function SettingsPanel({
               </tbody>
             </TableShell>
           </Panel>
-        </div>
-      )}
+      </div>
     </div>
   )
 }

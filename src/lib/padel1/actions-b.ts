@@ -337,45 +337,6 @@ export async function removeSuperAdmin(id: string): Promise<ActionResult> {
   }
 }
 
-export async function saveStripeConfig(input: {
-  publishableKey: string
-  secretKey: string
-  webhookSecret: string
-}): Promise<ActionResult> {
-  const g = await guardWrite()
-  if (!g.ok) return g
-  const pk = input.publishableKey.trim()
-  const sk = input.secretKey.trim()
-  if (!pk || !sk) {
-    return { ok: false, error: 'Publishable e Secret Key obrigatórias.' }
-  }
-  try {
-    const client = requirePadel1Client()
-    const { data: existing } = await client
-      .from('platform_stripe_config')
-      .select('id')
-      .limit(1)
-      .maybeSingle()
-    const payload = {
-      stripe_publishable_key: pk,
-      stripe_secret_key: sk,
-      webhook_secret: input.webhookSecret.trim() || null,
-      updated_at: new Date().toISOString(),
-    }
-    const { error } = existing?.id
-      ? await client
-          .from('platform_stripe_config')
-          .update(payload)
-          .eq('id', existing.id)
-      : await client.from('platform_stripe_config').insert(payload)
-    if (error) return { ok: false, error: error.message }
-    revalidatePadel1(['/produtos/padel1/configuracoes'])
-    return { ok: true, message: 'Stripe plataforma actualizado.' }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'Erro' }
-  }
-}
-
 export async function savePlatformPlan(input: {
   id?: string
   name: string

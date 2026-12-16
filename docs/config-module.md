@@ -1,50 +1,35 @@
-# Configuração central (`/configuracao`)
+# Configuração (`/configuracao`)
 
-Área owner-only no PADEL HUB para estado das integrações, env Netlify, Stripe
-Dashboard e intents ops (Boost / Padel1 / SE / Hub).
+Uma única página, owner-only: **Stripe · SportsEvents**.
 
-## Rotas
+Só existe **uma conta Stripe — SportsEvents** (`acct_1UGyfc4pTyJz1twL`, override
+`STRIPE_EXPECTED_ACCOUNT_ID`), igual para loja (store.padel1.app), Padel1 e
+SportsEvents.
 
-| Rota | Conteúdo |
-|------|----------|
-| `/configuracao` | Overview + checklist ops + Stripe shortcuts + env em falta |
-| `/configuracao/boost` | Status + Stripe Edge UX + Dashboard links + env Boost + intents |
-| `/configuracao/padel1` | Status alargado + Stripe HQ links + env + intents |
-| `/configuracao/sportsevents` | Auth SE + Stripe Connect / Meta intents + env |
-| `/configuracao/hub` | Staff/env + Netlify API tokens + checklist + intents |
+## UI
 
-## Fase 2 (este slice)
+- Estado global **OK / Problema** (com lista de problemas).
+- Uma linha por destino — SportsEvents (site/hub), Padel1, Loja — com OK /
+  Problema / Não verificado.
+- Formulário: chave pública, chave secreta, webhook SportsEvents+Loja, webhook
+  Padel1. Campos vazios mantêm o valor actual; valores nunca são mostrados.
+- Sem secrets Boost, sem contas duplicadas, sem intents/env Netlify.
 
-- Visibilidade env Netlify do **admin** (presença runtime; API opcional com
-  `NETLIFY_AUTH_TOKEN` + `NETLIFY_ACCOUNT_ID`)
-- Config Padel1 / SE além de status-only (intents + painéis Stripe)
-- Links Stripe Dashboard por produto
-- UX: checklist ops Carlos (migration + PAT + Netlify)
+## Verificações
 
-**Ainda não:** escrita live de env Netlify a partir do hub (slice seguinte).
+- SportsEvents: `app_settings` (`stripe_publishable_key`, `stripe_secret_key`);
+  a chave secreta é validada em `GET /v1/account` e tem de ser a conta esperada.
+- Padel1: `platform_stripe_config` tem de ter as mesmas pk/sk e webhook.
+- Loja: secrets Edge `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` no projecto
+  SE (precisa `SUPABASE_ACCESS_TOKEN` no Netlify do admin; sem ele aparece
+  "Não verificado").
 
-## Segurança
+## Guardar
 
-- Só `owner` (e bootstrap).
-- UI mostra **ligado / em falta** — nunca valores de secrets.
-- Server actions não logam FormData de secrets.
-- `hub_config_intents` guarda nome + estado + nota — **sem coluna de valor**.
+`saveStripeAccount` recusa chaves de outra conta, e escreve em SE
+`app_settings`, Padel1 `platform_stripe_config` e Edge secrets SE. Pk/sk são
+sempre actualizadas juntas.
 
-## Stripe Boost
-
-1. Secrets vivem no Edge do project Boost.
-2. Se `SUPABASE_ACCESS_TOKEN` (ou `BOOST_SUPABASE_ACCESS_TOKEN`) + project ref → write via Management API.
-3. Senão → intent `pending` + checklist in-hub (aplicar no dashboard Supabase Boost).
-
-## Ops Carlos (obrigatório pós-merge)
-
-1. **Migration** `supabase/migrations/20260930170000_create_hub_config_intents.sql`
-   no project Supabase **SportsEvents** (SQL editor ou CLI).
-2. **Opcional:** PAT Supabase → `SUPABASE_ACCESS_TOKEN` no Netlify admin (write
-   live Stripe Boost).
-3. **Opcional:** `NETLIFY_AUTH_TOKEN` + `NETLIFY_ACCOUNT_ID` (+ site id/name)
-   para listar nomes de env no hub.
-
-Plano completo: Project store `docs/config-central-hub.md`.
-
-**Fora de âmbito:** módulo Estágios no Boost (fica em sportsevents.app).
+Rotas antigas (`/configuracao/boost|padel1|sportsevents`, `/produtos/boost/stripe`,
+`/produtos/sportsevents/definicoes`) redireccionam para `/configuracao`. Planos
+Padel1 continuam em `/produtos/padel1/configuracoes` (sem Stripe).
